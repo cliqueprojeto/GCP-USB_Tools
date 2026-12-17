@@ -4,12 +4,17 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QPointer>
+
+#include <atomic>
+#include <functional>
+#include <memory>
 #include <QProcess>
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include "filepicker.h"
+#include "passwordtools.h"
 
 // Drives, the chosen image, and the long operations on them. Anything that
 // writes to a drive runs in the root helper (helper.h) through pkexec; this
@@ -18,6 +23,10 @@ class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList drives READ drives NOTIFY drivesChanged)
     Q_PROPERTY(QVariantList efiPartitions READ efiPartitions NOTIFY drivesChanged)
+    // Every whole disk, the system's included: what can be cloned or backed up.
+    // Images mounted on this computer: [{loop, image, name, mountpoints}].
+    Q_PROPERTY(QVariantList mountedImages READ mountedImages NOTIFY mountedImagesChanged)
+    Q_PROPERTY(QVariantList sourceDrives READ sourceDrives NOTIFY drivesChanged)
     Q_PROPERTY(bool showInternal READ showInternal WRITE setShowInternal NOTIFY drivesChanged)
     Q_PROPERTY(int driveIndex READ driveIndex WRITE setDriveIndex NOTIFY driveChanged)
     Q_PROPERTY(QVariantMap drive READ drive NOTIFY driveChanged)
@@ -29,6 +38,12 @@ class Backend : public QObject {
     Q_PROPERTY(double progress READ progress NOTIFY stateChanged)
     Q_PROPERTY(qint64 bytesDone READ bytesDone NOTIFY stateChanged)
     Q_PROPERTY(double speed READ speed NOTIFY stateChanged)
+    // Seconds left at the current speed, -1 while it can't be told yet.
+    Q_PROPERTY(int remaining READ remaining NOTIFY stateChanged)
+    // Answers for Windows Setup (see unattend.h), edited on the Write page.
+    Q_PROPERTY(QVariantMap windowsOptions READ windowsOptions WRITE setWindowsOptions NOTIFY windowsOptionsChanged)
+    // Apps winget can install at the first sign-in: {id, name}.
+    Q_PROPERTY(QVariantList wingetCatalog READ wingetCatalog CONSTANT)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
     Q_PROPERTY(QString operation READ operation NOTIFY stateChanged)
     Q_PROPERTY(int outcome READ outcome NOTIFY stateChanged)
@@ -47,6 +62,7 @@ public:
 
     QVariantList drives() const;
     QVariantList efiPartitions() const;
+    QVariantList sourceDrives() const { return m_allDrives; }
     bool showInternal() const { return m_showInternal; }
     void setShowInternal(bool show);
     int driveIndex() const { return m_driveIndex; }
@@ -57,10 +73,15 @@ public:
     void setWindowsMode(bool on);
     QString imageHash() const { return m_hash; }
     bool hashing() const { return m_hashing; }
-    bool busy() const { return m_process != nullptr; }
+    bool busy() const { return m_process != nullptr || m_localJob; }
+    QVariantList mountedImages() const { return m_mountedImages; }
     double progress() const { return m_progress; }
     qint64 bytesDone() const { return m_bytes; }
     double speed() const { return m_speed; }
+    int remaining() const { return m_remaining; }
+    QVariantMap windowsOptions() const { return m_windowsOptions; }
+    void setWindowsOptions(const QVariantMap &options);
+    static QVariantList wingetCatalog();
     QString status() const;
     QString operation() const { return m_operation; }
     int outcome() const { return m_outcome; }
@@ -80,6 +101,38 @@ public:
     Q_INVOKABLE void chooseImage();
     Q_INVOKABLE void chooseFolder(const QString &purpose);
     Q_INVOKABLE void chooseBackupTarget();
+    // The chosen image, mounted read-only and opened in Files.
+    Q_INVOKABLE void mountImage();
+    Q_INVOKABLE void unmountImage(const QString &loop);
+    Q_INVOKABLE void refreshMountedImages();
+    // Asks for a folder, then copies everything in the image into it
+    // (or, for a compressed image, decompresses it there as .img).
+    Q_INVOKABLE void chooseExtractTarget();
+    // Checks and repairs every file system on the selected drive.
+    Q_INVOKABLE void repairDrive();
+    // Reads every sector to find unreadable ones (a health check).
+    Q_INVOKABLE void surfaceScan();
+    // Asks for a folder on another disk, then recovers deleted/lost files into it.
+    Q_INVOKABLE void chooseRecoverTarget();
+    // Installs the free repair/recovery tools (testdisk, john) if missing.
+    Q_INVOKABLE void installTools();
+    // One REPORT/FOUND line per partition or found-file count, as it runs.
+    Q_PROPERTY(QVariantList reports READ reports NOTIFY reportsChanged)
+    QVariantList reports() const { return m_reports; }
+
+    // Password recovery for the user's own locked file (see passwordtools.h).
+    Q_PROPERTY(QVariantMap passwordFile READ passwordFile NOTIFY passwordChanged)
+    Q_PROPERTY(QString recoveredPassword READ recoveredPassword NOTIFY passwordChanged)
+    Q_PROPERTY(bool passwordToolsReady READ passwordToolsReady NOTIFY passwordChanged)
+    QVariantMap passwordFile() const { return m_passwordFile; }
+    QString recoveredPassword() const { return m_recoveredPassword; }
+    bool passwordToolsReady() const { return PasswordTools::available(); }
+    Q_INVOKABLE void choosePasswordFile();
+    Q_INVOKABLE void recoverPassword(const QString &hintWords);
+
+    // Clones one whole disk onto another, internal or external; the running
+    // system's disk may be the source, never the destination.
+    Q_INVOKABLE void cloneDrive(const QString &sourcePath, const QString &targetPath, bool verify);
     Q_INVOKABLE void computeHash();
     Q_INVOKABLE void writeImage(bool verify);
     Q_INVOKABLE void formatDrive(const QString &table, const QString &fs, const QString &label);
@@ -87,6 +140,8 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void eject();
     Q_INVOKABLE void mountPartition(const QString &path);
+    // Mounts a partition as the user and opens it in Files.
+    Q_INVOKABLE void mountAndOpen(const QString &path);
     Q_INVOKABLE void unmountPartition(const QString &path);
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void openFolder(const QString &path);
@@ -97,6 +152,10 @@ signals:
     void drivesChanged();
     void driveChanged();
     void imageChanged();
+    void mountedImagesChanged();
+    void reportsChanged();
+    void passwordChanged();
+    void windowsOptionsChanged();
     void hashChanged();
     void stateChanged();
     void macChanged();
@@ -133,6 +192,20 @@ private:
     double m_progress = 0;
     qint64 m_bytes = 0;
     double m_speed = 0;
+    int m_remaining = -1;
+    bool m_localJob = false;
+    std::shared_ptr<std::atomic_bool> m_cancelLocal;
+    QVariantList m_mountedImages;
+    QVariantList m_reports;
+    QVariantMap m_passwordFile;
+    QString m_recoveredPassword;
+    void runLocal(const QString &operation, const QString &stage, std::function<QString(const std::atomic_bool &, std::function<void(qint64, qint64)>)> work,
+                  std::function<void()> after = {});
+    void localProgress(qint64 done, qint64 total);
+    void extractTo(const QString &folder);
+    void setPasswordFile(const QString &path);
+    QVariantMap m_windowsOptions;
+    QPointer<QProcess> m_lister;
     QElapsedTimer m_clock;
     int m_outcome = None;
     QString m_detail;

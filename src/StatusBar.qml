@@ -21,6 +21,16 @@ Rectangle {
         color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
     }
 
+    function timeLeft(seconds) {
+        if (seconds < 60)
+            return qsTr("less than a minute left")
+        const minutes = Math.round(seconds / 60)
+        if (minutes < 60)
+            return qsTr("about %n minute(s) left", "", minutes)
+        const hours = Math.floor(minutes / 60)
+        return qsTr("about %1 h %2 min left").arg(hours).arg(minutes % 60)
+    }
+
     ColumnLayout {
         id: column
         anchors.fill: parent
@@ -47,9 +57,17 @@ Rectangle {
                 elide: Text.ElideRight
             }
             Label {
+                objectName: "percent"
+                visible: backend.busy && backend.progress >= 0
+                text: Math.floor(backend.progress * 100) + "%"
+                font.bold: true
+                font.pixelSize: 15
+                color: theme.accent
+            }
+            Label {
                 visible: backend.busy && backend.bytesDone > 0
                 text: backend.formatSize(backend.bytesDone) + (backend.speed > 0 ? "  ·  " + qsTr("%1/s").arg(backend.formatSize(backend.speed)) : "")
-                      + (backend.progress >= 0 ? "  ·  " + Math.round(backend.progress * 100) + "%" : "")
+                      + (backend.remaining > 0 ? "  ·  " + bar.timeLeft(backend.remaining) : "")
                 color: theme.colors.muted || theme.foreground
                 font.pixelSize: 12
             }

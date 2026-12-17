@@ -31,7 +31,11 @@ int main(int argc, char *argv[]) {
     }
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "--help") == 0)) {
         std::puts("gcp-usb-tools 1.0.0 — Bruno Albertini | Gestão Cultural Pro\n"
-                  "Usage: gcp-usb-tools [image]");
+                  "Usage: gcp-usb-tools [--write | --mount | --extract | --hash] [image]\n"
+                  "  --write    open the image on the Write page\n"
+                  "  --mount    mount the image read-only and open it in Files\n"
+                  "  --extract  extract everything in the image to a folder\n"
+                  "  --hash     calculate the image's SHA-256");
         return 0;
     }
 
@@ -55,8 +59,15 @@ int main(int argc, char *argv[]) {
     Backend backend(&picker);
     EfiManager efi(&picker);
     QObject::connect(&backend, &Backend::efiMounted, &efi, [&efi](const QString &mountpoint) { efi.open(mountpoint); });
-    if (app.arguments().size() > 1 && QFileInfo(app.arguments().at(1)).isFile())
-        backend.setImagePath(app.arguments().at(1));
+    // Quick actions from the file manager's right-click menu name what to do
+    // with the file: gcp-usb-tools --mount image.iso.
+    QString action;
+    for (const QString &argument : app.arguments().mid(1)) {
+        if (argument.startsWith("--"))
+            action = argument.mid(2);
+        else if (QFileInfo(argument).isFile())
+            backend.setImagePath(QFileInfo(argument).absoluteFilePath());
+    }
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -71,6 +82,17 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+    if (!backend.image().isEmpty()) {
+        QObject *window = engine.rootObjects().first();
+        if (action == "mount" || action == "extract")
+            window->setProperty("page", 6);
+        if (action == "mount")
+            backend.mountImage();
+        else if (action == "extract")
+            backend.chooseExtractTarget();
+        else if (action == "hash")
+            backend.computeHash();
+    }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

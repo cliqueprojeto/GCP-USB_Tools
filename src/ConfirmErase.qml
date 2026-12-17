@@ -10,6 +10,9 @@ Popup {
     objectName: "confirmErase"
     property string action
     property var onConfirmed: null
+    // The drive to name; the selected one unless the page passes another.
+    property var target: ({})
+    readonly property var shown: target && target.path ? target : backend.drive
     anchors.centerIn: Overlay.overlay
     modal: true
     focus: true
@@ -21,7 +24,8 @@ Popup {
         radius: theme.radius
     }
 
-    function ask(actionText, callback) {
+    function ask(actionText, callback, drive) {
+        target = drive || {}
         action = actionText
         onConfirmed = callback
         open()
@@ -58,7 +62,7 @@ Popup {
                 id: driveInfo
                 anchors.fill: parent
                 anchors.margins: 10
-                text: (backend.drive.model || "") + "\n" + backend.formatSize(backend.drive.size || 0) + "  ·  " + (backend.drive.path || "")
+                text: (dialog.shown.model || "") + "\n" + backend.formatSize(dialog.shown.size || 0) + "  ·  " + (dialog.shown.path || "")
                 font.bold: true
                 wrapMode: Text.Wrap
             }

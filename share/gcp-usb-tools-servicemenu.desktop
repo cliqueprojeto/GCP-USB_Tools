@@ -1,0 +1,36 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/x-iso9660-image;application/x-cd-image;application/x-raw-disk-image;application/vnd.efi.img;application/x-raw-disk-image-xz-compressed;
+Actions=write;mount;extract;hash;
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-RequiredNumberOfUrls=1
+X-KDE-Submenu=GCP-USB-TOOLS
+Icon=gcp-usb-tools
+
+[Desktop Action write]
+Name=Write to a USB stick
+Name[pt]=Gravar em pendrive
+Name[pt_BR]=Gravar em pendrive
+Icon=gcp-usb-tools
+Exec=gcp-usb-tools --write %f
+
+[Desktop Action mount]
+Name=Mount image
+Name[pt]=Montar imagem
+Name[pt_BR]=Montar imagem
+Icon=media-mount
+Exec=gcp-usb-tools --mount %f
+
+[Desktop Action extract]
+Name=Extract image to a folder
+Name[pt]=Extrair imagem para uma pasta
+Name[pt_BR]=Extrair imagem para uma pasta
+Icon=archive-extract
+Exec=gcp-usb-tools --extract %f
+
+[Desktop Action hash]
+Name=Calculate SHA-256
+Name[pt]=Calcular SHA-256
+Name[pt_BR]=Calcular SHA-256
+Icon=security-high
+Exec=gcp-usb-tools --hash %f

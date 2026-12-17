@@ -38,6 +38,42 @@ PanelCard {
                 highlighted: combo.highlightedIndex === index
             }
             onActivated: index => backend.driveIndex = index
+            // Right-click: what can be done with this drive right here.
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                enabled: backend.drives.length > 0
+                onTapped: driveMenu.popup()
+            }
+            Menu {
+                id: driveMenu
+                MenuItem {
+                    text: qsTr("Open its partitions in Files")
+                    enabled: !backend.busy
+                    onTriggered: {
+                        const parts = backend.drive.partitions || []
+                        for (let i = 0; i < parts.length; ++i) {
+                            if (parts[i].mountpoint)
+                                backend.openFolder(parts[i].mountpoint)
+                            else if (parts[i].fstype)
+                                backend.mountAndOpen(parts[i].path)
+                        }
+                    }
+                }
+                MenuItem {
+                    text: qsTr("Eject safely")
+                    enabled: !backend.busy && backend.drive.removable === true
+                    onTriggered: backend.eject()
+                }
+                MenuItem {
+                    text: qsTr("Copy the device path")
+                    onTriggered: backend.copyText(backend.drive.path)
+                }
+                MenuItem {
+                    text: qsTr("Read the drives again")
+                    enabled: !backend.busy
+                    onTriggered: backend.refreshDrives()
+                }
+            }
         }
         QuietButton {
             iconName: "refresh"

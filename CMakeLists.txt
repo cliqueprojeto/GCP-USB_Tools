@@ -36,5 +36,8 @@ set_tests_properties(gcp-usb-tools_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=
 include(GNUInstallDirs)
 install(TARGETS gcp-usb-tools RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/gcp-usb-tools.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+# The right-click quick actions in KDE-based file managers (Dolphin and the
+# Folio build this machine uses read the same servicemenu format).
+install(FILES share/gcp-usb-tools-servicemenu.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/kio/servicemenus)
 install(FILES share/gcp-usb-tools.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/gcp-usb-tools)

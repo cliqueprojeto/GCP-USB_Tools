@@ -19,6 +19,11 @@ cp "$dir/desinstalar.sh" "$destino/" && chmod +x "$destino/desinstalar.sh"
 ln -sfn "$destino/gcp-usb-tools" "$HOME/.local/bin/gcp-usb-tools"
 cp "$dir/gcp-usb-tools.svg" "$prefixo/icons/hicolor/scalable/apps/gcp-usb-tools.svg"
 sed "s|^Exec=gcp-usb-tools|Exec=$destino/gcp-usb-tools|" "$dir/gcp-usb-tools.desktop" > "$prefixo/applications/gcp-usb-tools.desktop"
+# Right-click actions on ISO/IMG files in the file manager.
+if [[ -f "$dir/gcp-usb-tools-servicemenu.desktop" ]]; then
+  mkdir -p "$prefixo/kio/servicemenus"
+  sed "s|^Exec=gcp-usb-tools|Exec=$destino/gcp-usb-tools|" "$dir/gcp-usb-tools-servicemenu.desktop" > "$prefixo/kio/servicemenus/gcp-usb-tools.desktop"
+fi
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$prefixo/applications" 2>/dev/null
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$prefixo/icons/hicolor" 2>/dev/null
 

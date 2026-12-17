@@ -7,6 +7,12 @@
         <file alias="FolderRow.qml">FolderRow.qml</file>
         <file alias="Main.qml">Main.qml</file>
         <file alias="PageBackup.qml">PageBackup.qml</file>
+        <file alias="PageClone.qml">PageClone.qml</file>
+        <file alias="PageImages.qml">PageImages.qml</file>
+        <file alias="PageRepair.qml">PageRepair.qml</file>
+        <file alias="PagePassword.qml">PagePassword.qml</file>
+        <file alias="OsBadge.qml">OsBadge.qml</file>
+        <file alias="ScrollPage.qml">ScrollPage.qml</file>
         <file alias="PageEfi.qml">PageEfi.qml</file>
         <file alias="PageFormat.qml">PageFormat.qml</file>
         <file alias="PageMac.qml">PageMac.qml</file>
@@ -30,6 +36,8 @@
         <file alias="icons/heart.svg">icons/heart.svg</file>
         <file alias="icons/info.svg">icons/info.svg</file>
         <file alias="icons/laptop.svg">icons/laptop.svg</file>
+        <file alias="icons/lock.svg">icons/lock.svg</file>
+        <file alias="icons/wrench.svg">icons/wrench.svg</file>
         <file alias="icons/plus.svg">icons/plus.svg</file>
         <file alias="icons/refresh.svg">icons/refresh.svg</file>
         <file alias="icons/trash.svg">icons/trash.svg</file>
@@ -37,6 +45,7 @@
         <file alias="icons/usb.svg">icons/usb.svg</file>
         <file alias="icons/warning.svg">icons/warning.svg</file>
         <file alias="icons/write.svg">icons/write.svg</file>
+        <file alias="assets/common-passwords.txt">assets/common-passwords.txt</file>
         <file alias="assets/pix.svg">assets/pix.svg</file>
         <file alias="assets/stripe.svg">assets/stripe.svg</file>
         <file alias="gcp-usb-tools.svg">../share/gcp-usb-tools.svg</file>

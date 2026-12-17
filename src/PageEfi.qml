@@ -23,6 +23,37 @@ ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
                 spacing: 12
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: partMenu.popup()
+                }
+                Menu {
+                    id: partMenu
+                    MenuItem {
+                        text: qsTr("Manage kexts")
+                        enabled: partRow.modelData.mountpoint !== ""
+                        onTriggered: efi.open(partRow.modelData.mountpoint)
+                    }
+                    MenuItem {
+                        text: qsTr("Open in Files")
+                        enabled: partRow.modelData.mountpoint !== ""
+                        onTriggered: backend.openFolder(partRow.modelData.mountpoint)
+                    }
+                    MenuItem {
+                        text: qsTr("Mount and open")
+                        enabled: partRow.modelData.mountpoint === ""
+                        onTriggered: backend.mountPartition(partRow.modelData.path)
+                    }
+                    MenuItem {
+                        text: qsTr("Unmount")
+                        enabled: partRow.modelData.mountpoint !== "" && !partRow.modelData.system
+                        onTriggered: backend.unmountPartition(partRow.modelData.path)
+                    }
+                    MenuItem {
+                        text: qsTr("Copy the device path")
+                        onTriggered: backend.copyText(partRow.modelData.path)
+                    }
+                }
                 AppIcon {
                     name: "chip"
                     color: partRow.modelData.mountpoint ? theme.accent : (theme.colors.muted || theme.foreground)

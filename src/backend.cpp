@@ -20,10 +20,16 @@
 
 #include "devices.h"
 #include "imageinfo.h"
+#include "osdetect.h"
+#include "imagetools.h"
+#include "passwordtools.h"
 
 Backend::Backend(FilePicker *picker, bool live, QObject *parent)
     : QObject(parent), m_picker(picker), m_live(live) {
     m_launcher = {"pkexec", QCoreApplication::applicationFilePath()};
+    // What most people want from a Windows stick, as Rufus offers it.
+    m_windowsOptions = {{"bypass", true}, {"online", true}, {"privacy", true}, {"regional", true},
+                        {"bitlocker", false}, {"user", ""}, {"apps", QStringList()}};
     if (m_picker) {
         connect(m_picker, &FilePicker::picked, this, &Backend::picked);
         connect(m_picker, &FilePicker::failed, this, &Backend::notice);
@@ -34,6 +40,7 @@ Backend::Backend(FilePicker *picker, bool live, QObject *parent)
     m_refreshSoon.setInterval(500);
     connect(&m_refreshSoon, &QTimer::timeout, this, &Backend::refreshDrives);
     if (m_live) {
+        refreshMountedImages();
         for (const char *dir : {"/dev/disk/by-id", "/dev/disk/by-path", "/dev"})
             if (QFileInfo(dir).isDir())
                 m_watcher.addPath(dir);
@@ -119,10 +126,56 @@ void Backend::setWindowsMode(bool on) {
 
 void Backend::setImagePath(const QString &path) {
     m_image = ImageInfo::inspect(path);
-    m_windowsMode = m_image.value("windows").toBool();
+    m_image.insert(OsDetect::fromNames(m_image.value("volumeLabel").toString(), m_image.value("name").toString()));
+    m_windowsMode = m_image.value("windows").toBool() || m_image.value("os").toString() == "windows";
     m_hash.clear();
     emit imageChanged();
     emit hashChanged();
+    // The names say most of it; the files inside an ISO settle the rest
+    // (the family when the name is plain, the architecture from its EFI loader).
+    if (m_lister)
+        m_lister->kill();
+    if (m_image.value("kind").toString() != "iso")
+        return;
+    auto *lister = new QProcess(this);
+    m_lister = lister;
+    connect(lister, &QProcess::finished, this, [this, lister, path] {
+        lister->deleteLater();
+        if (m_image.value("path").toString() != path)
+            return;
+        const QStringList entries = QString::fromUtf8(lister->readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+        m_image = OsDetect::refine(m_image, entries.mid(0, 20000));
+        if (!m_windowsMode && m_image.value("os").toString() == "windows" && !m_image.value("hybrid").toBool())
+            m_windowsMode = true;
+        emit imageChanged();
+    });
+    lister->start("bsdtar", {"-tf", path});
+}
+
+void Backend::setWindowsOptions(const QVariantMap &options) {
+    if (options == m_windowsOptions)
+        return;
+    m_windowsOptions = options;
+    emit windowsOptionsChanged();
+}
+
+QVariantList Backend::wingetCatalog() {
+    // Common free apps, by their winget ids, in the order shown.
+    static const char *apps[][2] = {
+        {"Google.Chrome", "Google Chrome"}, {"Mozilla.Firefox", "Firefox"}, {"Brave.Brave", "Brave"},
+        {"7zip.7zip", "7-Zip"}, {"VideoLAN.VLC", "VLC"}, {"TheDocumentFoundation.LibreOffice", "LibreOffice"},
+        {"Adobe.Acrobat.Reader.64-bit", "Adobe Acrobat Reader"}, {"Notepad++.Notepad++", "Notepad++"},
+        {"9NKSQGP7F2NH", "WhatsApp"}, {"Telegram.TelegramDesktop", "Telegram"}, {"Discord.Discord", "Discord"},
+        {"Zoom.Zoom", "Zoom"}, {"Spotify.Spotify", "Spotify"}, {"Valve.Steam", "Steam"},
+        {"OBSProject.OBSStudio", "OBS Studio"}, {"GIMP.GIMP", "GIMP"}, {"Inkscape.Inkscape", "Inkscape"},
+        {"Microsoft.VisualStudioCode", "Visual Studio Code"}, {"Git.Git", "Git"}, {"Python.Python.3.13", "Python 3"},
+        {"AnyDeskSoftwareGmbH.AnyDesk", "AnyDesk"}, {"Google.Drive", "Google Drive"}, {"Dropbox.Dropbox", "Dropbox"},
+        {"qBittorrent.qBittorrent", "qBittorrent"}, {"Microsoft.PowerToys", "PowerToys"},
+    };
+    QVariantList list;
+    for (const auto &app : apps)
+        list << QVariantMap{{"id", app[0]}, {"name", app[1]}};
+    return list;
 }
 
 void Backend::setMacFolder(const QString &purpose, const QString &path) {
@@ -199,6 +252,12 @@ void Backend::picked(const QString &purpose, const QUrl &url) {
         runHelper("backup", {"--device", drive().value("path").toString(), "--output", path, "--owner", owner()});
     else if (purpose.startsWith("mac"))
         setMacFolder(purpose, path);
+    else if (purpose == "extract")
+        extractTo(path);
+    else if (purpose == "recover")
+        runHelper("recover", {"--device", drive().value("path").toString(), "--output", path, "--owner", owner()});
+    else if (purpose == "password")
+        setPasswordFile(path);
 }
 
 void Backend::computeHash() {
@@ -237,6 +296,24 @@ void Backend::writeImage(bool verify) {
         args << "--allow-internal";
     if (m_windowsMode) {
         args << "--table" << "gpt" << "--label" << m_image.value("volumeLabel").toString().left(11);
+        const QVariantMap &o = m_windowsOptions;
+        if (o.value("bypass").toBool())
+            args << "--win-bypass";
+        if (o.value("online").toBool())
+            args << "--win-online";
+        if (o.value("privacy").toBool())
+            args << "--win-privacy";
+        if (o.value("bitlocker").toBool())
+            args << "--win-bitlocker";
+        static const QRegularExpression userName("^[A-Za-z0-9._ -]{1,20}$");
+        const QString user = o.value("user").toString().trimmed();
+        if (userName.match(user).hasMatch())
+            args << "--win-user" << user;
+        if (o.value("regional").toBool())
+            args << "--win-locale" << QLocale().name().replace('_', '-');
+        const QStringList apps = o.value("apps").toStringList();
+        if (!apps.isEmpty())
+            args << "--win-apps" << apps.join(',');
         runHelper("windows", args);
         return;
     }
@@ -253,6 +330,95 @@ void Backend::formatDrive(const QString &table, const QString &fs, const QString
     if (m_showInternal)
         args << "--allow-internal";
     runHelper("format", args);
+}
+
+void Backend::repairDrive() {
+    if (drive().isEmpty())
+        return;
+    QStringList args{"--device", drive().value("path").toString()};
+    if (m_showInternal)
+        args << "--allow-internal";
+    runHelper("repair", args);
+}
+
+void Backend::surfaceScan() {
+    if (drive().isEmpty())
+        return;
+    runHelper("scan", {"--device", drive().value("path").toString()});
+}
+
+void Backend::chooseRecoverTarget() {
+    if (!m_picker || drive().isEmpty())
+        return;
+    FilePicker::Request request;
+    request.purpose = "recover";
+    request.directory = true;
+    request.title = tr("Choose a folder on ANOTHER disk for the recovered files");
+    request.startFolder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    m_picker->pick(request);
+}
+
+void Backend::installTools() {
+    runHelper("install-tools", {});
+}
+
+void Backend::choosePasswordFile() {
+    if (!m_picker)
+        return;
+    FilePicker::Request request;
+    request.purpose = "password";
+    request.title = tr("Choose your locked file");
+    request.filterName = tr("Protected files");
+    request.patterns = {"*.pdf", "*.doc", "*.docx", "*.xls", "*.xlsx", "*.ppt", "*.pptx",
+                        "*.odt", "*.ods", "*.odp", "*.zip", "*.rar", "*.7z"};
+    request.startFolder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    m_picker->pick(request);
+}
+
+void Backend::recoverPassword(const QString &hintWords) {
+    const QString file = m_passwordFile.value("path").toString();
+    if (file.isEmpty() || busy())
+        return;
+    m_recoveredPassword.clear();
+    emit passwordChanged();
+    const QStringList hints = hintWords.split(QRegularExpression("[\\s,;\\n]+"), Qt::SkipEmptyParts);
+    const QString workDir = QDir::tempPath() + "/gcp-usb-tools-pw-" + QString::number(QCoreApplication::applicationPid());
+    auto result = std::make_shared<PasswordTools::Outcome>();
+    runLocal("password", "password", [file, hints, workDir, result](const std::atomic_bool &cancelled, auto progress) -> QString {
+        *result = PasswordTools::recover(file, hints, workDir, cancelled, progress);
+        if (!result->ok && !result->error.isEmpty())
+            return result->error;
+        return {};
+    }, [this, result] {
+        if (result->found) {
+            m_recoveredPassword = result->password;
+            m_detail = tr("Password found.");
+        } else if (m_outcome == Succeeded) {
+            // It ran to the end without a match: not a failure, just no luck.
+            m_outcome = Failed;
+            m_detail = tr("No password from the dictionary opened the file. Try adding more hint words you might have used.");
+        }
+        emit passwordChanged();
+        emit stateChanged();
+    });
+}
+
+void Backend::cloneDrive(const QString &sourcePath, const QString &targetPath, bool verify) {
+    if (sourcePath.isEmpty() || targetPath.isEmpty() || sourcePath == targetPath)
+        return;
+    QVariantMap target;
+    for (const QVariant &drive : m_allDrives)
+        if (drive.toMap().value("path").toString() == targetPath)
+            target = drive.toMap();
+    if (target.isEmpty() || target.value("system").toBool())
+        return;
+    QStringList args{"--source", sourcePath, "--device", targetPath};
+    // The page lists internal disks as destinations on purpose.
+    if (!target.value("removable").toBool())
+        args << "--allow-internal";
+    if (verify)
+        args << "--verify";
+    runHelper("clone", args);
 }
 
 void Backend::createMacUsb() {
@@ -276,11 +442,16 @@ void Backend::runHelper(const QString &operation, const QStringList &arguments) 
     m_progress = -1;
     m_bytes = 0;
     m_speed = 0;
+    m_remaining = -1;
     m_outcome = None;
     m_detail.clear();
     m_error.clear();
     m_done = false;
     m_buffer.clear();
+    if (!m_reports.isEmpty()) {
+        m_reports.clear();
+        emit reportsChanged();
+    }
     m_process = new QProcess(this);
     // The work outlives the window: closing it mid-write must not cut it off.
     auto locker = std::make_shared<QEventLoopLocker>();
@@ -312,6 +483,7 @@ void Backend::readHelper() {
         if (word == "STAGE") {
             m_stage = rest;
             m_progress = -1;
+            m_remaining = -1;
             m_clock.restart();
             m_bytes = 0;
         } else if (word == "PROGRESS") {
@@ -320,6 +492,15 @@ void Backend::readHelper() {
             m_speed = seconds > 0.5 ? done / seconds : 0;
             m_bytes = done;
             m_progress = total > 0 ? qBound(0.0, double(done) / double(total), 1.0) : -1;
+            // Wait a few seconds for the speed to settle, then smooth it so
+            // the estimate doesn't jump with every flush to the drive.
+            if (total > 0 && m_speed > 0 && seconds >= 3) {
+                const int estimate = int((total - done) / m_speed);
+                m_remaining = m_remaining < 0 ? estimate : int(0.8 * m_remaining + 0.2 * estimate);
+            }
+        } else if (word == "STEP") {
+            const int done = rest.section(' ', 0, 0).toInt(), total = rest.section(' ', 1, 1).toInt();
+            m_progress = total > 0 ? qBound(0.0, double(done) / total, 1.0) : -1;
         } else if (word == "ERROR") {
             m_error = rest;
         } else if (word == "SHA256") {
@@ -328,6 +509,13 @@ void Backend::readHelper() {
             m_done = true;
         } else if (word == "CANCELLED") {
             m_outcome = Cancelled;
+        } else if (word == "REPORT") {
+            m_reports << QVariantMap{{"kind", rest.section(' ', 0, 0) == "surface" ? "surface" : "partition"},
+                                     {"path", rest.section(' ', 0, 0)}, {"result", rest.section(' ', 1, 1)},
+                                     {"detail", rest.section(' ', 2)}};
+            emit reportsChanged();
+        } else if (word == "FOUND") {
+            m_detail = tr("%n file(s) found so far…", "", rest.toInt());
         }
         changed = true;
     }
@@ -346,6 +534,7 @@ void Backend::helperFinished(int exitCode) {
     } else if (m_done && exitCode == 0) {
         m_outcome = Succeeded;
         m_progress = 1;
+        m_remaining = 0;
     } else {
         m_outcome = Failed;
         // pkexec exits 126 when the password dialog was dismissed, 127 when
@@ -382,6 +571,26 @@ QString Backend::status() const {
         return tr("Splitting the Windows install image…");
     if (m_stage == "read")
         return tr("Reading the drive…");
+    if (m_stage == "mount")
+        return tr("Mounting the image…");
+    if (m_stage == "extract")
+        return tr("Extracting the image…");
+    if (m_stage == "decompress")
+        return tr("Decompressing the image…");
+    if (m_stage == "clone")
+        return tr("Cloning the disk…");
+    if (m_stage == "repair")
+        return tr("Checking and repairing the drive…");
+    if (m_stage == "scan")
+        return tr("Reading every sector…");
+    if (m_stage == "recover")
+        return tr("Searching for recoverable files…");
+    if (m_stage == "password")
+        return tr("Trying the dictionary…");
+    if (m_stage == "install")
+        return tr("Installing the tools…");
+    if (m_stage == "answers")
+        return tr("Adding the Windows Setup options…");
     if (m_outcome == Succeeded)
         return tr("Done. The drive is ready.");
     if (m_outcome == Failed)
@@ -394,6 +603,146 @@ QString Backend::status() const {
 void Backend::cancel() {
     if (m_process)
         m_process->write("cancel\n");
+    if (m_cancelLocal)
+        *m_cancelLocal = true;
+}
+
+// Work done as the user, without the helper: on a worker thread, reporting
+// through the same status bar.
+void Backend::runLocal(const QString &operation, const QString &stage,
+                       std::function<QString(const std::atomic_bool &, std::function<void(qint64, qint64)>)> work,
+                       std::function<void()> after) {
+    if (busy())
+        return;
+    m_localJob = true;
+    m_operation = operation;
+    m_stage = stage;
+    m_progress = -1;
+    m_bytes = 0;
+    m_speed = 0;
+    m_remaining = -1;
+    m_outcome = None;
+    m_detail.clear();
+    m_cancelLocal = std::make_shared<std::atomic_bool>(false);
+    m_clock.start();
+    emit stateChanged();
+    auto cancelled = m_cancelLocal;
+    auto *thread = QThread::create([this, work, after, cancelled, locker = std::make_shared<QEventLoopLocker>()] {
+        const QString error = work(*cancelled, [this](qint64 done, qint64 total) {
+            QMetaObject::invokeMethod(this, [this, done, total] { localProgress(done, total); }, Qt::QueuedConnection);
+        });
+        QMetaObject::invokeMethod(this, [this, error, after] {
+            m_localJob = false;
+            m_cancelLocal.reset();
+            m_stage.clear();
+            if (error == "cancelled") {
+                m_outcome = Cancelled;
+            } else if (error.isEmpty()) {
+                m_outcome = Succeeded;
+                m_progress = 1;
+                m_remaining = 0;
+            } else {
+                m_outcome = Failed;
+                m_detail = error;
+            }
+            emit stateChanged();
+            if (after)
+                after();
+        }, Qt::QueuedConnection);
+    });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+}
+
+void Backend::localProgress(qint64 done, qint64 total) {
+    const double seconds = m_clock.elapsed() / 1000.0;
+    m_bytes = done;
+    m_speed = seconds > 0.5 ? done / seconds : 0;
+    m_progress = total > 0 ? qBound(0.0, double(done) / double(total), 1.0) : -1;
+    if (total > 0 && m_speed > 0 && seconds >= 3) {
+        const int estimate = int((total - done) / m_speed);
+        m_remaining = m_remaining < 0 ? estimate : int(0.8 * m_remaining + 0.2 * estimate);
+    }
+    emit stateChanged();
+}
+
+void Backend::mountImage() {
+    const QString path = m_image.value("path").toString();
+    if (path.isEmpty())
+        return;
+    auto mounts = std::make_shared<QStringList>();
+    runLocal("mount", "mount", [path, mounts](const std::atomic_bool &, auto) {
+        QString error;
+        ImageTools::mount(path, mounts.get(), &error);
+        return error;
+    }, [this, mounts] {
+        refreshMountedImages();
+        if (!mounts->isEmpty())
+            openFolder(mounts->first());
+    });
+}
+
+void Backend::unmountImage(const QString &loop) {
+    runLocal("unmount", "unmount", [loop](const std::atomic_bool &, auto) { return ImageTools::unmount(loop); },
+             [this] { refreshMountedImages(); });
+}
+
+void Backend::refreshMountedImages() {
+    auto *thread = QThread::create([this] {
+        const QVariantList images = ImageTools::attached();
+        QMetaObject::invokeMethod(this, [this, images] {
+            if (images == m_mountedImages)
+                return;
+            m_mountedImages = images;
+            emit mountedImagesChanged();
+        }, Qt::QueuedConnection);
+    });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+}
+
+void Backend::setPasswordFile(const QString &path) {
+    const PasswordTools::Kind kind = PasswordTools::identify(path);
+    m_passwordFile = {{"path", path}, {"name", QFileInfo(path).fileName()},
+                      {"type", kind.name}, {"supported", kind.supported}};
+    m_recoveredPassword.clear();
+    emit passwordChanged();
+}
+
+void Backend::extractTo(const QString &folder) {
+    const QString image = m_image.value("path").toString();
+    const QString compression = m_image.value("compression").toString();
+    // name.img.xz → name.img; name.iso → a folder called name.
+    QString base = QFileInfo(image).fileName();
+    if (!compression.isEmpty())
+        base = base.section('.', 0, -2);
+    if (!compression.isEmpty()) {
+        const QStringList command = ImageInfo::decompressor(compression, image);
+        QString target = folder + "/" + base;
+        if (!target.contains(QRegularExpression("\\.(img|iso|raw|bin)$", QRegularExpression::CaseInsensitiveOption)))
+            target += ".img";
+        runLocal("extract", "decompress", [command, target](const std::atomic_bool &cancelled, auto progress) {
+            return ImageTools::decompress(command, target, cancelled, progress);
+        }, [this, folder] { openFolder(folder); });
+        return;
+    }
+    QString target = folder + "/" + QFileInfo(base).completeBaseName();
+    for (int n = 2; QFileInfo::exists(target); ++n)
+        target = folder + "/" + QFileInfo(base).completeBaseName() + "-" + QString::number(n);
+    runLocal("extract", "extract", [image, target](const std::atomic_bool &cancelled, auto progress) {
+        return ImageTools::extract(image, target, cancelled, progress);
+    }, [this, target] { openFolder(target); });
+}
+
+void Backend::chooseExtractTarget() {
+    if (!m_picker || m_image.value("path").toString().isEmpty())
+        return;
+    FilePicker::Request request;
+    request.purpose = "extract";
+    request.directory = true;
+    request.title = tr("Choose where to extract the image");
+    request.startFolder = QFileInfo(m_image.value("path").toString()).path();
+    m_picker->pick(request);
 }
 
 void Backend::dismissOutcome() {
@@ -414,6 +763,22 @@ void Backend::eject() {
 }
 
 void Backend::mountPartition(const QString &path) { runUdisks({"mount", "-b", path}, path); }
+
+void Backend::mountAndOpen(const QString &path) {
+    auto *process = new QProcess(this);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(process, &QProcess::finished, this, [this, process](int code) {
+        const QString output = QString::fromLocal8Bit(process->readAll()).trimmed();
+        process->deleteLater();
+        const QString mountpoint = output.section(" at ", 1).trimmed().remove(QRegularExpression("\\.$"));
+        if (code != 0)
+            emit notice(output.isEmpty() ? tr("The disk service refused the request") : output);
+        else if (!mountpoint.isEmpty())
+            openFolder(mountpoint);
+        refreshDrives();
+    });
+    process->start("udisksctl", {"mount", "-b", path});
+}
 
 void Backend::unmountPartition(const QString &path) { runUdisks({"unmount", "-b", path}); }
 

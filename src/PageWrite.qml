@@ -10,6 +10,7 @@ ColumnLayout {
     spacing: 14
     signal start()
     property alias verify: verifyBox.checked
+    readonly property bool typing: userField.activeFocus
     readonly property var image: backend.image
     readonly property bool hasImage: image.path !== undefined && image.path !== ""
     readonly property bool canStart: hasImage && backend.drives.length > 0 && !backend.busy && image.kind !== "dmg" && image.kind !== "unknown"
@@ -25,20 +26,34 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: 12
             AppIcon {
+                visible: !page.hasImage
                 name: "write"
                 color: theme.accent
                 Layout.preferredWidth: 28
                 Layout.preferredHeight: 28
             }
+            OsBadge {
+                objectName: "osBadge"
+                visible: page.hasImage
+                os: page.image.os || "unknown"
+            }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
                 Label {
+                    objectName: "osName"
+                    Layout.fillWidth: true
+                    visible: page.hasImage
+                    text: page.systemName()
+                    font.pixelSize: 16
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+                Label {
                     objectName: "imageName"
                     Layout.fillWidth: true
                     text: page.hasImage ? page.image.name : qsTr("No image chosen")
-                    font.pixelSize: 16
-                    font.bold: page.hasImage
+                    font.pixelSize: page.hasImage ? 13 : 16
                     elide: Text.ElideMiddle
                 }
                 Label {
@@ -110,6 +125,86 @@ ColumnLayout {
 
     PanelCard {
         Layout.fillWidth: true
+        objectName: "windowsOptions"
+        visible: page.hasImage && backend.windowsMode
+        title: qsTr("Windows options")
+        subtitle: qsTr("Answered for you during installation, on x86, x64 and ARM64 alike. Nothing else in Windows changes.")
+        GridLayout {
+            Layout.fillWidth: true
+            columns: width > 640 ? 2 : 1
+            columnSpacing: 16
+            rowSpacing: 0
+            Repeater {
+                model: [
+                    ["bypass", qsTr("Remove the TPM 2.0, Secure Boot, 4 GB RAM and processor requirements")],
+                    ["online", qsTr("Allow installing without a Microsoft account or internet")],
+                    ["privacy", qsTr("Answer the data collection questions with no")],
+                    ["regional", qsTr("Use this computer's language, region and keyboard (%1)").arg(Qt.locale().name.replace("_", "-"))],
+                    ["bitlocker", qsTr("Turn off automatic BitLocker encryption")]
+                ]
+                delegate: CheckBox {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    text: modelData[1]
+                    checked: !!backend.windowsOptions[modelData[0]]
+                    enabled: !backend.busy
+                    onToggled: page.setOption(modelData[0], checked)
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Label {
+                text: qsTr("Local account")
+                font.pixelSize: 13
+            }
+            TextField {
+                id: userField
+                objectName: "windowsUser"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Name, or empty to create it during installation")
+                text: backend.windowsOptions.user || ""
+                maximumLength: 20
+                validator: RegularExpressionValidator { regularExpression: /[A-Za-z0-9._ -]*/ }
+                enabled: !backend.busy
+                onTextEdited: page.setOption("user", text)
+                Material.roundedScale: theme.radius
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: (backend.windowsOptions.user || "") !== ""
+            text: qsTr("Created without a password; Windows asks for one at the first sign-in.")
+            color: theme.colors.muted || theme.foreground
+            font.pixelSize: 12
+        }
+    }
+
+    PanelCard {
+        Layout.fillWidth: true
+        objectName: "windowsApps"
+        visible: page.hasImage && backend.windowsMode
+        title: qsTr("Apps installed with Windows")
+        subtitle: qsTr("Installed automatically, from their official sources, a few minutes after the first sign-in with internet. %n chosen.", "", (backend.windowsOptions.apps || []).length)
+        Flow {
+            Layout.fillWidth: true
+            spacing: 4
+            Repeater {
+                model: backend.wingetCatalog
+                delegate: CheckBox {
+                    required property var modelData
+                    text: modelData.name
+                    checked: (backend.windowsOptions.apps || []).indexOf(modelData.id) >= 0
+                    enabled: !backend.busy
+                    onToggled: page.toggleApp(modelData.id, checked)
+                }
+            }
+        }
+    }
+
+    PanelCard {
+        Layout.fillWidth: true
         visible: page.hasImage
         title: qsTr("Checksum")
         subtitle: qsTr("Compare it with the SHA-256 published by whoever made the image, to be sure it was not damaged or altered.")
@@ -155,6 +250,30 @@ ColumnLayout {
         }
     }
 
+    function setOption(key, value) {
+        const options = Object.assign({}, backend.windowsOptions)
+        options[key] = value
+        backend.windowsOptions = options
+    }
+    function toggleApp(id, on) {
+        const apps = (backend.windowsOptions.apps || []).filter(a => a !== id)
+        if (on)
+            apps.push(id)
+        setOption("apps", apps)
+    }
+    function archName(arch) {
+        return arch === "x64" ? qsTr("64-bit (x64)") : arch === "x86" ? qsTr("32-bit (x86)") : arch === "arm64" ? "ARM64" : ""
+    }
+    function systemName() {
+        const name = image.osName || qsTr("System not recognised")
+        const parts = [name]
+        if (image.arch)
+            parts.push(archName(image.arch))
+        if (image.language)
+            parts.push(image.language)
+        return parts.join("  ·  ")
+    }
+
     function describe() {
         const parts = [backend.formatSize(image.size)]
         if (image.compression)
@@ -163,7 +282,7 @@ ColumnLayout {
             parts.push(backend.windowsMode ? qsTr("Windows Setup ISO") : (image.hybrid ? qsTr("bootable hybrid ISO") : qsTr("ISO")))
         else if (image.kind === "img")
             parts.push(qsTr("disk image"))
-        if (image.volumeLabel)
+        if (image.volumeLabel && image.volumeLabel !== image.osName)
             parts.push(image.volumeLabel)
         return parts.join("  ·  ")
     }

@@ -19,16 +19,20 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    // 0 write, 1 format, 2 macOS stick, 3 EFI & kexts, 4 back up.
+    // 0 write, 1 format, 2 macOS stick, 3 EFI & kexts, 4 back up, 5 clone, 6 images, 7 repair, 8 password.
     property int page: 0
     readonly property bool dialogOpen: confirm.opened || support.opened || help.opened || quitAsk.opened
-    readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing
+    readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing || writePage.typing || passwordPage.typing
     readonly property var pages: [
         { icon: "write", title: qsTr("Write image"), subtitle: qsTr("Bootable sticks from ISO and IMG files: Linux, Windows, utilities.") },
         { icon: "format", title: qsTr("Format"), subtitle: qsTr("Erase a drive and choose its file system.") },
         { icon: "laptop", title: qsTr("macOS stick"), subtitle: qsTr("OpenCore installer sticks for Hackintosh.") },
         { icon: "chip", title: qsTr("EFI & Kexts"), subtitle: qsTr("Mount EFI partitions and manage OpenCore kexts.") },
-        { icon: "backup", title: qsTr("Back up"), subtitle: qsTr("Save a whole drive as an image file.") }
+        { icon: "backup", title: qsTr("Back up"), subtitle: qsTr("Save a whole drive as an image file.") },
+        { icon: "copy", title: qsTr("Clone disk"), subtitle: qsTr("Copy a whole disk onto another, the system's included, ready to start from.") },
+        { icon: "folder", title: qsTr("Images"), subtitle: qsTr("Mount an image on this computer or extract what it holds.") },
+        { icon: "wrench", title: qsTr("Repair & Recover"), subtitle: qsTr("Fix a drive that won't open and recover deleted or lost files.") },
+        { icon: "lock", title: qsTr("Password"), subtitle: qsTr("Recover a forgotten password for your own locked file.") }
     ]
 
     Shortcut { sequence: "?"; enabled: !win.typing || help.opened; onActivated: help.opened ? help.close() : help.open() }
@@ -38,6 +42,10 @@ ApplicationWindow {
     Shortcut { sequence: "3"; enabled: !win.typing; onActivated: win.page = 2 }
     Shortcut { sequence: "4"; enabled: !win.typing; onActivated: win.page = 3 }
     Shortcut { sequence: "5"; enabled: !win.typing; onActivated: win.page = 4 }
+    Shortcut { sequence: "6"; enabled: !win.typing; onActivated: win.page = 5 }
+    Shortcut { sequence: "7"; enabled: !win.typing; onActivated: win.page = 6 }
+    Shortcut { sequence: "8"; enabled: !win.typing; onActivated: win.page = 7 }
+    Shortcut { sequence: "9"; enabled: !win.typing; onActivated: win.page = 8 }
     Shortcut { sequence: "Ctrl+O"; enabled: !win.dialogOpen && !backend.busy; onActivated: { win.page = 0; backend.chooseImage() } }
     Shortcut { sequence: "R"; enabled: !win.typing && !backend.busy; onActivated: backend.refreshDrives() }
     Shortcut { sequence: "A"; enabled: !win.typing; onActivated: support.open() }
@@ -61,6 +69,14 @@ ApplicationWindow {
             macPage.start()
         else if (page === 4 && backend.drives.length > 0)
             backend.chooseBackupTarget()
+        else if (page === 5 && clonePage.canStart)
+            clonePage.start()
+        else if (page === 6 && backend.image.path)
+            backend.mountImage()
+        else if (page === 7 && repairPage.canStart)
+            repairPage.repair()
+        else if (page === 8 && passwordPage.canStart)
+            backend.recoverPassword("")
     }
 
     Item {
@@ -219,7 +235,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     currentIndex: win.page
 
-                    Item {
+                    ScrollPage {
                         PageWrite {
                             id: writePage
                             anchors.fill: parent
@@ -229,7 +245,7 @@ ApplicationWindow {
                                                  () => backend.writeImage(writePage.verify))
                         }
                     }
-                    Item {
+                    ScrollPage {
                         PageFormat {
                             id: formatPage
                             anchors.fill: parent
@@ -238,7 +254,7 @@ ApplicationWindow {
                             onStart: confirm.ask(qsTr("Formatting"), () => backend.formatDrive(formatPage.table, formatPage.fs, formatPage.label))
                         }
                     }
-                    Item {
+                    ScrollPage {
                         PageMac {
                             id: macPage
                             anchors.fill: parent
@@ -247,7 +263,7 @@ ApplicationWindow {
                             onStart: confirm.ask(qsTr("Creating the macOS stick"), () => backend.createMacUsb())
                         }
                     }
-                    Item {
+                    ScrollPage {
                         PageEfi {
                             id: efiPage
                             anchors.fill: parent
@@ -255,8 +271,42 @@ ApplicationWindow {
                             anchors.topMargin: 10
                         }
                     }
-                    Item {
+                    ScrollPage {
                         PageBackup {
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                        }
+                    }
+                    ScrollPage {
+                        PageClone {
+                            id: clonePage
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                            onStart: confirm.ask(qsTr("Cloning"), () => backend.cloneDrive(clonePage.sourcePath, clonePage.targetPath, clonePage.verify),
+                                                 clonePage.target)
+                        }
+                    }
+                    ScrollPage {
+                        PageImages {
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                        }
+                    }
+                    ScrollPage {
+                        PageRepair {
+                            id: repairPage
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                            onRepair: backend.repairDrive()
+                        }
+                    }
+                    ScrollPage {
+                        PagePassword {
+                            id: passwordPage
                             anchors.fill: parent
                             anchors.margins: 28
                             anchors.topMargin: 10

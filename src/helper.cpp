@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QMap>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QThread>
 
@@ -20,11 +21,15 @@
 #include <signal.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
+
+#include <functional>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include "devices.h"
 #include "imageinfo.h"
+#include "unattend.h"
 
 namespace {
 
@@ -43,6 +48,10 @@ void say(const QString &line) {
 }
 
 void stage(const char *code) { say(QStringLiteral("STAGE ") + code); }
+
+// Operations without a byte count (formatting) report how many of their
+// steps are done, so the bar still moves.
+void step(int done, int total) { say(QStringLiteral("STEP %1 %2").arg(done).arg(total)); }
 
 int fail(const QString &message) {
     say("ERROR " + message.simplified());
@@ -302,6 +311,54 @@ int spawnReader(const QStringList &command, pid_t *pid) {
     return fds[0];
 }
 
+// Reads back the first `bytes` of a device and compares their SHA-256 with
+// what was written. Returns -1 when they match, or the helper's exit code.
+int verifyDevice(const QString &device, qint64 bytes, const QByteArray &sha256) {
+    stage("verify");
+    const int check = open(QFile::encodeName(device).constData(), O_RDONLY | O_CLOEXEC);
+    if (check < 0)
+        return fail(QStringLiteral("%1 could not be read back").arg(device));
+    // Read exactly what was written, hashing it the same way.
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    QByteArray buffer(blockSize, Qt::Uninitialized);
+    qint64 done = 0;
+    QElapsedTimer clock;
+    clock.start();
+    while (done < bytes) {
+        if (stdinCancelled()) {
+            close(check);
+            return finish("cancelled");
+        }
+        const qint64 want = qMin<qint64>(blockSize, bytes - done);
+        const ssize_t n = read(check, buffer.data(), size_t(want));
+        if (n <= 0) {
+            close(check);
+            return fail(QStringLiteral("Reading the drive back failed"));
+        }
+        hash.addData(QByteArrayView(buffer.constData(), n));
+        done += n;
+        if (clock.elapsed() > 250) {
+            reportProgress(done, bytes);
+            clock.restart();
+        }
+    }
+    close(check);
+    if (hash.result() != sha256)
+        return fail(QStringLiteral("Verification failed: the drive does not hold what was written. The drive may be failing"));
+    return -1;
+}
+
+// A disk to read from: any whole disk, the running system's included, since
+// reading changes nothing on it.
+QString checkSource(const QString &device, QVariantMap *drive) {
+    if (!Devices::isDiskPath(device))
+        return QStringLiteral("%1 is not a whole disk").arg(device);
+    *drive = describe(device);
+    if (drive->isEmpty())
+        return QStringLiteral("%1 was not found; was it removed?").arg(device);
+    return {};
+}
+
 int writeImage(const QMap<QString, QString> &opts) {
     const QString image = opts.value("image"), device = opts.value("device");
     QVariantMap drive;
@@ -355,39 +412,9 @@ int writeImage(const QMap<QString, QString> &opts) {
     if (written.bytes > drive.value("size").toLongLong())
         return fail(QStringLiteral("The image is larger than the drive"));
 
-    if (opts.contains("verify")) {
-        stage("verify");
-        const int check = open(QFile::encodeName(device).constData(), O_RDONLY | O_CLOEXEC);
-        if (check < 0)
-            return fail(QStringLiteral("%1 could not be read back").arg(device));
-        // Read exactly what was written, hashing it the same way.
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        QByteArray buffer(blockSize, Qt::Uninitialized);
-        qint64 done = 0;
-        QElapsedTimer clock;
-        clock.start();
-        while (done < written.bytes) {
-            if (stdinCancelled()) {
-                close(check);
-                return finish("cancelled");
-            }
-            const qint64 want = qMin<qint64>(blockSize, written.bytes - done);
-            const ssize_t n = read(check, buffer.data(), size_t(want));
-            if (n <= 0) {
-                close(check);
-                return fail(QStringLiteral("Reading the drive back failed"));
-            }
-            hash.addData(QByteArrayView(buffer.constData(), n));
-            done += n;
-            if (clock.elapsed() > 250) {
-                reportProgress(done, written.bytes);
-                clock.restart();
-            }
-        }
-        close(check);
-        if (hash.result() != written.sha256)
-            return fail(QStringLiteral("Verification failed: the drive does not hold what was written. The drive may be failing"));
-    }
+    if (opts.contains("verify"))
+        if (const int stopped = verifyDevice(device, written.bytes, written.sha256); stopped >= 0)
+            return stopped;
     tool("blockdev", {"--rereadpt", device});
     settle();
     return finish({});
@@ -401,8 +428,10 @@ int format(const QMap<QString, QString> &opts) {
     const QString needed = filesystemTool(fs);
     if (needed.isEmpty() || !have(needed))
         return fail(QStringLiteral("%1 is needed for this file system").arg(needed.isEmpty() ? fs : needed));
+    step(0, 4);
     if (const QString problem = unmountAll(drive); !problem.isEmpty())
         return fail(problem);
+    step(1, 4);
     const bool linuxFs = fs == "ext4" || fs == "btrfs";
     QString type;
     if (table == "gpt")
@@ -412,9 +441,11 @@ int format(const QMap<QString, QString> &opts) {
     const QString script = QStringLiteral("label: %1\n,,%2\n").arg(table == "gpt" ? "gpt" : "dos", type);
     if (const QString problem = partition(device, script); !problem.isEmpty())
         return fail(problem);
+    step(2, 4);
     const QString part = Devices::partitionPath(device, 1);
     if (const QString problem = makeFilesystem(part, fs, opts.value("label")); !problem.isEmpty())
         return fail(problem);
+    step(3, 4);
     // A fresh ext4 or btrfs root belongs to root; hand it to the user.
     if (linuxFs && opts.contains("owner")) {
         const QString dir = mountDir("format");
@@ -424,7 +455,29 @@ int format(const QMap<QString, QString> &opts) {
         }
     }
     settle();
+    step(4, 4);
     return finish({});
+}
+
+// The Windows Setup answers chosen on the Write page, from --win-* options.
+Unattend::Options windowsOptions(const QMap<QString, QString> &opts) {
+    Unattend::Options options;
+    options.bypassRequirements = opts.contains("win-bypass");
+    options.bypassOnlineAccount = opts.contains("win-online");
+    options.localAccount = opts.value("win-user").left(20);
+    options.skipPrivacy = opts.contains("win-privacy");
+    options.locale = opts.value("win-locale");
+    options.disableBitLocker = opts.contains("win-bitlocker");
+    options.wingetApps = opts.value("win-apps").split(',', Qt::SkipEmptyParts);
+    return options;
+}
+
+QString writeFile(const QString &path, const QByteArray &contents) {
+    QDir().mkpath(QFileInfo(path).path());
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size())
+        return QStringLiteral("Could not write %1").arg(QFileInfo(path).fileName());
+    return {};
 }
 
 int windows(const QMap<QString, QString> &opts) {
@@ -487,6 +540,13 @@ int windows(const QMap<QString, QString> &opts) {
         const Tool split = tool("wimlib-imagex", {"split", bigWim, sourcesOut + "/install.swm", "3800"});
         if (!split.ok)
             problem = split.output;
+    }
+    const Unattend::Options answers = windowsOptions(opts);
+    if (problem.isEmpty() && answers.any()) {
+        stage("answers");
+        problem = writeFile(usb + "/autounattend.xml", Unattend::build(answers));
+        if (problem.isEmpty() && !answers.wingetApps.isEmpty())
+            problem = writeFile(usb + "/" + Unattend::appsScriptOnStick, Unattend::appsScript(answers.wingetApps));
     }
     if (problem.isEmpty())
         stage("sync");
@@ -569,9 +629,9 @@ int opencoreUsb(const QMap<QString, QString> &opts) {
 int backup(const QMap<QString, QString> &opts) {
     const QString device = opts.value("device"), output = opts.value("output");
     QVariantMap drive;
-    // Reading changes nothing, so internal disks are fine; the system disk too
-    // is refused only because reading it while in use makes a broken image.
-    if (const QString problem = checkTarget(device, true, &drive); !problem.isEmpty())
+    // Reading changes nothing, so any disk will do, the system's too; the
+    // window warns that a disk in use is best copied from a live stick.
+    if (const QString problem = checkSource(device, &drive); !problem.isEmpty())
         return fail(problem);
     const int in = open(QFile::encodeName(device).constData(), O_RDONLY | O_CLOEXEC);
     if (in < 0)
@@ -596,6 +656,248 @@ int backup(const QMap<QString, QString> &opts) {
         return fail(copied.error);
     say("SHA256 " + QString::fromLatin1(copied.sha256.toHex()));
     return finish({});
+}
+
+// Copies a whole disk onto another, sector for sector: partitions, boot
+// loaders, encryption and free space alike. The source is only read.
+int cloneDisk(const QMap<QString, QString> &opts) {
+    const QString source = opts.value("source"), device = opts.value("device");
+    QVariantMap from, drive;
+    if (const QString problem = checkSource(source, &from); !problem.isEmpty())
+        return fail(problem);
+    if (const QString problem = checkTarget(device, opts.contains("allow-internal"), &drive); !problem.isEmpty())
+        return fail(problem);
+    if (source == device)
+        return fail(QStringLiteral("The source and the destination are the same disk"));
+    const qint64 size = from.value("size").toLongLong();
+    if (size > drive.value("size").toLongLong())
+        return fail(QStringLiteral("The destination is smaller than the source"));
+    if (const QString problem = unmountAll(drive); !problem.isEmpty())
+        return fail(problem);
+    const int in = open(QFile::encodeName(source).constData(), O_RDONLY | O_CLOEXEC);
+    if (in < 0)
+        return fail(QStringLiteral("%1 could not be read").arg(source));
+    const int out = open(QFile::encodeName(device).constData(), O_WRONLY | O_EXCL | O_CLOEXEC);
+    if (out < 0) {
+        close(in);
+        return fail(QStringLiteral("%1 is busy: %2").arg(device, QString::fromLocal8Bit(std::strerror(errno))));
+    }
+    stage("clone");
+    const Helper::CopyResult copied = Helper::copyStream(in, out, size, stdinCancelled, reportProgress);
+    close(in);
+    stage("sync");
+    fsync(out);
+    ioctl(out, BLKFLSBUF, 0);
+    close(out);
+    if (copied.cancelled)
+        return finish("cancelled");
+    if (!copied.ok)
+        return fail(copied.error);
+    if (opts.contains("verify"))
+        if (const int stopped = verifyDevice(device, copied.bytes, copied.sha256); stopped >= 0)
+            return stopped;
+    // On a larger destination, GPT's backup copy belongs at the new end; the
+    // copied partitions stay as they were, and the free space follows them.
+    if (drive.value("size").toLongLong() > size && have("sgdisk"))
+        tool("sgdisk", {"-e", device});
+    tool("blockdev", {"--rereadpt", device});
+    settle();
+    say("SHA256 " + QString::fromLatin1(copied.sha256.toHex()));
+    return finish({});
+}
+
+// Checks each file system on a drive with its own tool and repairs what
+// the tool can repair safely. Reports one REPORT line per partition:
+// "REPORT <partition> <clean|fixed|failed|checked|unsupported|missing> <fs>".
+int repair(const QMap<QString, QString> &opts) {
+    const QString device = opts.value("device");
+    QVariantMap drive;
+    if (const QString problem = checkTarget(device, opts.contains("allow-internal"), &drive); !problem.isEmpty())
+        return fail(problem);
+    if (const QString problem = unmountAll(drive); !problem.isEmpty())
+        return fail(problem);
+    const QVariantList parts = drive.value("partitions").toList();
+    stage("repair");
+    int index = 0;
+    for (const QVariant &value : parts) {
+        step(index++, int(parts.size()));
+        if (stdinCancelled())
+            return finish("cancelled");
+        const QVariantMap part = value.toMap();
+        const QString path = part.value("path").toString(), fs = part.value("fstype").toString();
+        QString program;
+        QStringList arguments;
+        bool readOnly = false;
+        if (fs == "vfat")
+            program = "fsck.vfat", arguments = {"-a", "-w", path};
+        else if (fs == "exfat")
+            program = "fsck.exfat", arguments = {"-y", path};
+        else if (fs == "ntfs")
+            program = "ntfsfix", arguments = {"-d", path};
+        else if (fs == "ext2" || fs == "ext3" || fs == "ext4")
+            program = "e2fsck", arguments = {"-f", "-y", path};
+        else if (fs == "btrfs")
+            // btrfs's own repair can make things worse; only check, and say so.
+            program = "btrfs", arguments = {"check", "--readonly", path}, readOnly = true;
+        if (program.isEmpty()) {
+            say(QStringLiteral("REPORT %1 unsupported %2").arg(path, fs.isEmpty() ? "-" : fs));
+            continue;
+        }
+        if (!have(program)) {
+            say(QStringLiteral("REPORT %1 missing %2").arg(path, program));
+            continue;
+        }
+        QProcess check;
+        check.setProcessChannelMode(QProcess::MergedChannels);
+        check.start(program, arguments);
+        check.waitForFinished(-1);
+        const int code = check.exitStatus() == QProcess::NormalExit ? check.exitCode() : 8;
+        // fsck's convention: 0 clean, 1 (and e2fsck's 2) errors corrected, 4 and up left.
+        const char *result = code == 0 ? (readOnly ? "checked" : "clean") : (code <= 2 && !readOnly) ? "fixed" : "failed";
+        say(QStringLiteral("REPORT %1 %2 %3").arg(path, result, fs));
+    }
+    step(int(parts.size()), int(parts.size()));
+    tool("blockdev", {"--rereadpt", device});
+    settle();
+    return finish({});
+}
+
+// Reads every sector of a disk without writing anything, and counts the
+// ones that can't be read. "REPORT surface <bad sectors>".
+int surfaceScan(const QMap<QString, QString> &opts) {
+    const QString device = opts.value("device");
+    QVariantMap drive;
+    if (const QString problem = checkSource(device, &drive); !problem.isEmpty())
+        return fail(problem);
+    const int in = open(QFile::encodeName(device).constData(), O_RDONLY | O_CLOEXEC);
+    if (in < 0)
+        return fail(QStringLiteral("%1 could not be read").arg(device));
+    const qint64 size = drive.value("size").toLongLong();
+    stage("scan");
+    QByteArray buffer(blockSize, Qt::Uninitialized);
+    qint64 offset = 0, bad = 0;
+    QElapsedTimer clock;
+    clock.start();
+    while (offset < size) {
+        if (stdinCancelled()) {
+            close(in);
+            return finish("cancelled");
+        }
+        const qint64 want = qMin<qint64>(blockSize, size - offset);
+        const ssize_t n = pread(in, buffer.data(), size_t(want), offset);
+        if (n == want) {
+            offset += n;
+        } else {
+            // Somewhere in this block a read fails: find which 4 KiB sectors.
+            for (qint64 sector = offset; sector < offset + want; sector += 4096)
+                if (pread(in, buffer.data(), 4096, sector) != 4096)
+                    ++bad;
+            offset += want;
+        }
+        // Don't fill the page cache with the whole disk.
+        posix_fadvise(in, 0, offset, POSIX_FADV_DONTNEED);
+        if (clock.elapsed() > 250) {
+            reportProgress(offset, size);
+            clock.restart();
+        }
+    }
+    close(in);
+    say(QStringLiteral("REPORT surface %1").arg(bad));
+    return finish({});
+}
+
+// Whether a folder lives on the given disk, partitions and LUKS included.
+bool folderOnDisk(const QString &folder, const QString &device) {
+    struct stat info {};
+    if (stat(QFile::encodeName(folder).constData(), &info) != 0)
+        return false;
+    const QString disk = QFileInfo(device).fileName();
+    std::function<bool(const QString &)> on = [&](const QString &sysPath) {
+        const QString real = QFileInfo(sysPath).canonicalFilePath();
+        if (real.contains("/block/" + disk + "/") || real.endsWith("/block/" + disk))
+            return true;
+        // A mapped device (LUKS, LVM) sits on whatever its slaves are.
+        for (const QString &slave : QDir(real + "/slaves").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            if (on("/sys/class/block/" + slave))
+                return true;
+        return false;
+    };
+    return on(QStringLiteral("/sys/dev/block/%1:%2").arg(major(info.st_dev)).arg(minor(info.st_dev)));
+}
+
+// Finds deleted and lost files with PhotoRec, by their content, into a
+// folder on another disk. Reports "FOUND <files>" as it goes.
+int recover(const QMap<QString, QString> &opts) {
+    const QString device = opts.value("device"), output = opts.value("output");
+    QVariantMap drive;
+    if (const QString problem = checkSource(device, &drive); !problem.isEmpty())
+        return fail(problem);
+    if (!have("photorec"))
+        return fail("PhotoRec is not installed");
+    if (!QFileInfo(output).isDir())
+        return fail(QStringLiteral("%1 is not a folder").arg(output));
+    // Writing to the disk being searched would overwrite what may still be found.
+    if (folderOnDisk(output, device))
+        return fail("Choose a folder on another disk: saving onto the same disk overwrites the files being recovered");
+    stage("recover");
+    // PhotoRec draws its progress on a terminal; script gives it one.
+    QProcess photorec;
+    photorec.setProcessChannelMode(QProcess::MergedChannels);
+    const QString command = QStringLiteral("photorec /log /d '%1/recup' /cmd '%2' partition_none,fileopt,everything,enable,search")
+                                .arg(QString(output).replace('\'', "'\\''"), device);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("TERM", "xterm");
+    environment.insert("COLUMNS", "200");
+    environment.insert("LINES", "50");
+    photorec.setProcessEnvironment(environment);
+    photorec.setWorkingDirectory(output);
+    photorec.start("script", {"-qfec", command, "/dev/null"});
+    if (!photorec.waitForStarted())
+        return fail("PhotoRec could not be started");
+    static const QRegularExpression sectors(R"(Reading sector\s+(\d+)\s*/\s*(\d+))");
+    static const QRegularExpression found(R"((\d+)\s+files?\s+(?:found|saved))");
+    QByteArray tail;
+    qint64 lastFound = -1;
+    while (photorec.state() != QProcess::NotRunning) {
+        if (stdinCancelled()) {
+            photorec.kill();
+            photorec.waitForFinished();
+            if (opts.contains("owner"))
+                tool("chown", {"-R", opts.value("owner"), output});
+            return finish("cancelled");
+        }
+        photorec.waitForReadyRead(500);
+        tail = (tail + photorec.readAll()).right(8192);
+        const QString text = QString::fromLatin1(tail);
+        auto sectorMatch = sectors.globalMatch(text);
+        QRegularExpressionMatch last;
+        while (sectorMatch.hasNext())
+            last = sectorMatch.next();
+        if (last.hasMatch())
+            say(QStringLiteral("PROGRESS %1 %2").arg(last.captured(1).toLongLong() * 512).arg(last.captured(2).toLongLong() * 512));
+        auto foundMatch = found.globalMatch(text);
+        QRegularExpressionMatch count;
+        while (foundMatch.hasNext())
+            count = foundMatch.next();
+        if (count.hasMatch() && count.captured(1).toLongLong() != lastFound) {
+            lastFound = count.captured(1).toLongLong();
+            say(QStringLiteral("FOUND %1").arg(lastFound));
+        }
+    }
+    if (opts.contains("owner"))
+        tool("chown", {"-R", opts.value("owner"), output});
+    if (photorec.exitCode() != 0)
+        return fail(QStringLiteral("PhotoRec stopped: %1").arg(QString::fromLatin1(tail).simplified().right(200)));
+    return finish({});
+}
+
+// Installs the free recovery tools from the distribution's own packages.
+int installTools(const QMap<QString, QString> &) {
+    if (!have("pacman"))
+        return fail("Install the testdisk package with your system's package manager");
+    stage("install");
+    const Tool installed = tool("pacman", {"-S", "--needed", "--noconfirm", "testdisk"});
+    return installed.ok ? finish({}) : fail(installed.output);
 }
 
 } // namespace
@@ -679,5 +981,15 @@ int Helper::run(const QStringList &arguments) {
         return opencoreUsb(opts);
     if (operation == "backup")
         return backup(opts);
+    if (operation == "clone")
+        return cloneDisk(opts);
+    if (operation == "repair")
+        return repair(opts);
+    if (operation == "scan")
+        return surfaceScan(opts);
+    if (operation == "recover")
+        return recover(opts);
+    if (operation == "install-tools")
+        return installTools(opts);
     return fail(QStringLiteral("Unknown operation %1").arg(operation));
 }
