@@ -1,0 +1,19 @@
+#!/bin/bash
+# Builds a release and packs dist/gcp-usb-tools-<version>-linux-x86_64.tar.gz:
+# the binary, the installer, the uninstaller and the data, in one folder.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+version=$(grep -oP 'setApplicationVersion\("\K[^"]+' "$root/src/main.cpp")
+"$root/bin/test"
+name="gcp-usb-tools-$version-linux-x86_64"
+stage="$root/dist/$name"
+rm -rf "$stage" && mkdir -p "$stage"
+install -m755 "$root/build/gcp-usb-tools" "$stage/gcp-usb-tools"
+strip "$stage/gcp-usb-tools"
+install -m755 "$root/packaging/instalar.sh" "$root/packaging/desinstalar.sh" "$stage/"
+install -m755 "$root/packaging/Instalar GCP-USB-TOOLS.desktop" "$stage/"
+install -m644 "$root/packaging/LEIA-ME.txt" "$root/share/gcp-usb-tools.desktop" "$root/share/gcp-usb-tools.svg" "$root/LICENSE" "$stage/"
+[[ -d "$root/data" ]] && cp -r "$root/data" "$stage/"
+tar -C "$root/dist" -czf "$root/dist/$name.tar.gz" "$name"
+sha256sum "$root/dist/$name.tar.gz" | sed "s|$root/dist/||" > "$root/dist/$name.tar.gz.sha256"
+echo "$root/dist/$name.tar.gz"

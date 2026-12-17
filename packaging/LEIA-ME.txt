@@ -1,0 +1,13 @@
+GCP-USB-TOOLS — Desenvolvido por Bruno Albertini | Gestão Cultural Pro
+https://www.gestaoculturalpro.com.br
+
+COMO INSTALAR (2 cliques)
+  1. Clique duas vezes em "Instalar GCP-USB-TOOLS"
+     (ou em instalar.sh, se o gerenciador de arquivos pedir, escolha "Executar").
+  2. Pronto: o app abre e fica nos seus aplicativos (Super + Espaço).
+
+Para remover: ~/.local/opt/gcp-usb-tools/desinstalar.sh
+
+Requisitos: Omarchy / Arch Linux com Qt 6 (já vem no Omarchy), polkit e udisks2.
+Opcionais: ntfs-3g (NTFS), wimlib (ISOs do Windows com install.wim acima de 4 GB),
+xz/zstd (imagens compactadas), btrfs-progs.

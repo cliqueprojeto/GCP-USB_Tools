@@ -1,0 +1,46 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="AccentButton.qml">AccentButton.qml</file>
+        <file alias="AppIcon.qml">AppIcon.qml</file>
+        <file alias="ConfirmErase.qml">ConfirmErase.qml</file>
+        <file alias="DrivePicker.qml">DrivePicker.qml</file>
+        <file alias="FolderRow.qml">FolderRow.qml</file>
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="PageBackup.qml">PageBackup.qml</file>
+        <file alias="PageEfi.qml">PageEfi.qml</file>
+        <file alias="PageFormat.qml">PageFormat.qml</file>
+        <file alias="PageMac.qml">PageMac.qml</file>
+        <file alias="PageWrite.qml">PageWrite.qml</file>
+        <file alias="PanelCard.qml">PanelCard.qml</file>
+        <file alias="QuietButton.qml">QuietButton.qml</file>
+        <file alias="StatusBar.qml">StatusBar.qml</file>
+        <file alias="SupportDialog.qml">SupportDialog.qml</file>
+        <file alias="icons/backup.svg">icons/backup.svg</file>
+        <file alias="icons/card.svg">icons/card.svg</file>
+        <file alias="icons/check.svg">icons/check.svg</file>
+        <file alias="icons/chip.svg">icons/chip.svg</file>
+        <file alias="icons/close.svg">icons/close.svg</file>
+        <file alias="icons/copy.svg">icons/copy.svg</file>
+        <file alias="icons/down.svg">icons/down.svg</file>
+        <file alias="icons/eject.svg">icons/eject.svg</file>
+        <file alias="icons/external.svg">icons/external.svg</file>
+        <file alias="icons/folder.svg">icons/folder.svg</file>
+        <file alias="icons/format.svg">icons/format.svg</file>
+        <file alias="icons/hash.svg">icons/hash.svg</file>
+        <file alias="icons/heart.svg">icons/heart.svg</file>
+        <file alias="icons/info.svg">icons/info.svg</file>
+        <file alias="icons/laptop.svg">icons/laptop.svg</file>
+        <file alias="icons/plus.svg">icons/plus.svg</file>
+        <file alias="icons/refresh.svg">icons/refresh.svg</file>
+        <file alias="icons/trash.svg">icons/trash.svg</file>
+        <file alias="icons/up.svg">icons/up.svg</file>
+        <file alias="icons/usb.svg">icons/usb.svg</file>
+        <file alias="icons/warning.svg">icons/warning.svg</file>
+        <file alias="icons/write.svg">icons/write.svg</file>
+        <file alias="assets/pix.svg">assets/pix.svg</file>
+        <file alias="assets/stripe.svg">assets/stripe.svg</file>
+        <file alias="gcp-usb-tools.svg">../share/gcp-usb-tools.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/pt.json">i18n/pt.json</file>
+    </qresource>
+</RCC>

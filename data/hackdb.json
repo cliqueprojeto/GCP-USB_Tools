@@ -1,0 +1,5354 @@
+{
+ "version": "2026-12-17",
+ "_meta": {
+  "description": "Hackintosh compatibility DB for GCP-USB-TOOLS. Sources: Dortania OpenCore Install Guide (incl. extras/tahoe.html), Dortania GPU/Wireless/Anti-Hackintosh buyers guides, acidanthera & OpenIntelWireless repos, OpenCorePkg macrecovery recovery_urls.txt, community (r/hackintosh, InsanelyMac).",
+  "conventions": {
+   "maxMacos": "highest major macOS realistically bootable with the recommended setup (SMBIOS spoof, supported dGPU where needed); 26 = Tahoe (last x86 release, macOS 27 is Apple Silicon only)",
+   "minMacos": "decimal major.minor (10.13, 10.15, 11, 12.1 ...)",
+   "cpuModelHex": "despite the key name, these are DECIMAL CPUID model numbers as printed in /proc/cpuinfo 'model'; 'models' holds the same values in hex",
+   "steppings": "when present, restrict match to these /proc/cpuinfo 'stepping' values",
+   "confidence": "high (default when absent) | medium | low",
+   "pciIds": "lowercase 4-hex-digit vendor/device as printed by lspci -nn",
+   "partial": "true = device list is not exhaustive for that family"
+  },
+  "tahoeSupportedSmbios": [
+   "MacPro7,1",
+   "iMac20,1",
+   "iMac20,2",
+   "MacBookPro16,1",
+   "MacBookPro16,2",
+   "MacBookPro16,4"
+  ],
+  "tahoeSupportedSmbiosNote": "Per Dortania Tahoe page: MacBook Pro 16-inch 2019 (16,1/16,4), Mac Pro 2019 (7,1), MacBook Pro 13-inch four TB3 2020 (16,2), iMac 2020 (20,1/20,2). MacBookPro16,3 and iMacPro1,1 and iMac19,x are NOT supported by Tahoe (max Sequoia).",
+  "tahoeGlobalNotes": [
+   "AppleHDA.kext removed in macOS 26: AppleALC no longer gives analog audio. HDMI/DP/USB audio keep working. Options: VoodooHDA (csr-active-config 03000000, install to /Library/Extensions) or root-patching AppleHDA (OCLP-like caveats).",
+   "Intel Bluetooth on Tahoe needs boot-arg -ibtcompatbeta.",
+   "OTA updates on 14.4+: RestrictEvents + boot-arg revpatch=sbvmm and Misc.Security.SecureBootModel=Disabled (or keep SecureBoot and add iBridged).",
+   "WhateverGreen has AMD connector-patching panics on macOS 26; if a WEG/AMD kext panic appears remove WhateverGreen.kext (apply agdpmod=pikera equivalent as manual Kernel->Patch if needed).",
+   "Broadcom Wi-Fi: AppleBCMWLANCompanion (0xFireWolf) gives Sequoia/Tahoe support without root patching, requires VT-d (Intel only, not AMD), experimental."
+  ]
+ },
+ "macos": [
+  {
+   "id": "tahoe",
+   "name": "macOS Tahoe",
+   "major": 26,
+   "darwin": 25,
+   "intelSupported": true,
+   "recoveryBoardId": "Mac-CFF7D910A743CAAF",
+   "recoveryMlb": "00000000000000000",
+   "recoveryOs": "latest",
+   "catalogKey": "macOSTahoe",
+   "notes": "Last macOS for Intel/x86. macrecovery: -b Mac-CFF7D910A743CAAF -m 00000000000000000 -os latest. No AppleHDA (analog audio)."
+  },
+  {
+   "id": "sequoia",
+   "name": "macOS Sequoia",
+   "major": 15,
+   "darwin": 24,
+   "intelSupported": true,
+   "recoveryBoardId": "Mac-7BA5B2D9E42DDD94",
+   "recoveryMlb": "00000000000000000",
+   "recoveryOs": "default",
+   "catalogKey": "macOSSequoia"
+  },
+  {
+   "id": "sonoma",
+   "name": "macOS Sonoma",
+   "major": 14,
+   "darwin": 23,
+   "intelSupported": true,
+   "recoveryBoardId": "Mac-827FAC58A8FDFA22",
+   "recoveryMlb": "00000000000000000",
+   "recoveryOs": "default",
+   "catalogKey": "macOSSonoma",
+   "notes": "Broadcom legacy Wi-Fi (IO80211FamilyLegacy) removed: Broadcom cards need OCLP root patch or AppleBCMWLANCompanion."
+  },
+  {
+   "id": "ventura",
+   "name": "macOS Ventura",
+   "major": 13,
+   "darwin": 22,
+   "intelSupported": true,
+   "recoveryBoardId": "Mac-B4831CEBD52A0C4C",
+   "recoveryMlb": "00000000000000000",
+   "recoveryOs": "default",
+   "catalogKey": "macOSVentura",
+   "notes": "Requires AVX2 natively (CryptexFixup for pre-Haswell / Pentium / Celeron). Dropped Skylake & older iGPU and pre-Polaris AMD GPUs."
+  },
+  {
+   "id": "monterey",
+   "name": "macOS Monterey",
+   "major": 12,
+   "darwin": 21,
+   "intelSupported": true,
+   "recoveryBoardId": "Mac-E43C1C25D4880AD6",
+   "recoveryMlb": "00000000000000000",
+   "recoveryOs": "default",
+   "catalogKey": "macOSMonterey",
+   "notes": "Dropped Kepler NVIDIA and Ivy Bridge iGPU; Bluetooth stack change needs BlueToolFixup for non-Apple BT."
+  },
+  {
+   "id": "bigsur",
+   "name": "macOS Big Sur",
+   "major": 11,
+   "darwin": 20,
+   "intelSupported": true,
+   "recoveryBoardId": "Mac-2BD1B31983FE1663",
+   "recoveryMlb": "00000000000000000",
+   "recoveryOs": "default",
+   "catalogKey": "macOSBigSur",
+   "notes": "Last version with native NVIDIA Kepler."
+  }
+ ],
+ "intelCpu": [
+  {
+   "codename": "Core 2 (Merom/Conroe)",
+   "family": 6,
+   "models": [
+    "0xF",
+    "0x16"
+   ],
+   "cpuModelHex": [
+    15,
+    22
+   ],
+   "formFactor": "both",
+   "desktopSmbios": null,
+   "laptopSmbios": null,
+   "minMacos": 10.4,
+   "maxMacos": 10.11,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": null,
+   "notes": "No SSE4.1: not viable for modern macOS. Treat as unsupported.",
+   "supported": false,
+   "confidence": "medium"
+  },
+  {
+   "codename": "Penryn (Core 2 Duo/Quad, Wolfdale/Yorkfield)",
+   "family": 6,
+   "models": [
+    "0x17",
+    "0x1D"
+   ],
+   "cpuModelHex": [
+    23,
+    29
+   ],
+   "formFactor": "both",
+   "desktopSmbios": "iMac10,1",
+   "laptopSmbios": "MacBookPro7,1",
+   "minMacos": 10.4,
+   "maxMacos": 10.13,
+   "dortaniaConfig": "penryn",
+   "laptopDortaniaConfig": "penryn",
+   "notes": "Native up to High Sierra 10.13.6. Newer macOS only via OpenCore Legacy Patcher style root patches (no SSE4.2/AVX: Ventura+ needs CryptexFixup + legacy patches; unreliable on a Hackintosh).",
+   "oclpMaxMacos": 15,
+   "supported": true,
+   "legacy": true,
+   "confidence": "medium"
+  },
+  {
+   "codename": "Nehalem/Lynnfield/Clarkdale/Arrandale/Westmere",
+   "family": 6,
+   "models": [
+    "0x1A",
+    "0x1E",
+    "0x1F",
+    "0x25",
+    "0x2C",
+    "0x2E",
+    "0x2F"
+   ],
+   "cpuModelHex": [
+    26,
+    30,
+    31,
+    37,
+    44,
+    46,
+    47
+   ],
+   "formFactor": "both",
+   "desktopSmbios": "iMac11,1",
+   "laptopSmbios": "MacBookPro6,2",
+   "minMacos": 10.6,
+   "maxMacos": 10.13,
+   "dortaniaConfig": "clarkdale",
+   "laptopDortaniaConfig": "arrandale",
+   "notes": "Dortania: Lynnfield/Clarkdale up to 10.13 natively. Model 26/44/46/47 are HEDT (Bloomfield/Gulftown/Xeon) -> MacPro5,1/MacPro6,1. No AVX: Ventura+ needs CryptexFixup + OCLP patches; Arrandale iGPU unsupported past High Sierra.",
+   "oclpMaxMacos": 15,
+   "supported": true,
+   "legacy": true,
+   "hedtModels": [
+    26,
+    44,
+    46,
+    47
+   ],
+   "hedtSmbios": "MacPro6,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Sandy Bridge",
+   "family": 6,
+   "models": [
+    "0x2A"
+   ],
+   "cpuModelHex": [
+    42
+   ],
+   "formFactor": "both",
+   "desktopSmbios": "iMac12,2",
+   "laptopSmbios": "MacBookPro8,1",
+   "minMacos": 10.6,
+   "maxMacos": 10.13,
+   "dortaniaConfig": "sandy-bridge",
+   "laptopDortaniaConfig": "sandy-bridge-laptop",
+   "notes": "Native max High Sierra (iMac12,x/MacBookPro8,x). Mojave-Monterey possible with MacPro6,1/iMac13,2 SMBIOS but HD 3000 has no acceleration (dGPU needed). No AVX2: Ventura+ requires CryptexFixup; HD3000 only via OCLP non-Metal root patches. laptopSmbios: MacBookPro8,1 dual-core, MacBookPro8,2 quad-core.",
+   "oclpMaxMacos": 15,
+   "legacy": true,
+   "altSmbiosNewerOs": "MacPro6,1",
+   "igpuMaxMacos": 10.13,
+   "confidence": "medium"
+  },
+  {
+   "codename": "Sandy Bridge-E (HEDT)",
+   "family": 6,
+   "models": [
+    "0x2D"
+   ],
+   "cpuModelHex": [
+    45
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "MacPro6,1",
+   "laptopSmbios": null,
+   "minMacos": 10.7,
+   "maxMacos": 12,
+   "dortaniaConfig": "sandy-ivy-e-hedt",
+   "laptopDortaniaConfig": null,
+   "notes": "X79 HEDT. MacPro6,1 up to Monterey; Ventura+ needs CryptexFixup (no AVX2). Needs supported dGPU.",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Ivy Bridge",
+   "family": 6,
+   "models": [
+    "0x3A"
+   ],
+   "cpuModelHex": [
+    58
+   ],
+   "formFactor": "both",
+   "desktopSmbios": "iMac13,2",
+   "laptopSmbios": "MacBookPro10,1",
+   "minMacos": 10.7,
+   "maxMacos": 12,
+   "dortaniaConfig": "ivy-bridge",
+   "laptopDortaniaConfig": "ivy-bridge-laptop",
+   "notes": "iMac13,x native to Catalina; Big Sur/Monterey with MacPro6,1 (desktop with dGPU) / MacBookPro11,x spoof. HD 4000 driver removed in Monterey (OCLP root patch). Ventura+ needs CryptexFixup (no AVX2) + OCLP iGPU patches. iMac13,1 if iGPU drives display, iMac13,2 with dGPU; laptops MacBookPro9,2 (dual) / MacBookPro10,1 (quad).",
+   "oclpMaxMacos": 15,
+   "altSmbiosNewerOs": "MacPro6,1",
+   "igpuMaxMacos": 11,
+   "confidence": "medium"
+  },
+  {
+   "codename": "Ivy Bridge-E (HEDT)",
+   "family": 6,
+   "models": [
+    "0x3E"
+   ],
+   "cpuModelHex": [
+    62
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "MacPro6,1",
+   "laptopSmbios": null,
+   "minMacos": 10.9,
+   "maxMacos": 12,
+   "dortaniaConfig": "sandy-ivy-e-hedt",
+   "laptopDortaniaConfig": null,
+   "notes": "X79. MacPro6,1 native through Monterey; Ventura+ needs CryptexFixup.",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Haswell",
+   "family": 6,
+   "models": [
+    "0x3C",
+    "0x45",
+    "0x46"
+   ],
+   "cpuModelHex": [
+    60,
+    69,
+    70
+   ],
+   "formFactor": "both",
+   "desktopSmbios": "iMac15,1",
+   "laptopSmbios": "MacBookPro11,4",
+   "minMacos": 10.8,
+   "maxMacos": 26,
+   "dortaniaConfig": "haswell-broadwell",
+   "laptopDortaniaConfig": "haswell-broadwell-laptop",
+   "notes": "Model 60 desktop/H (also mobile quad), 69 ULT (U/Y laptops), 70 Crystal Well (Iris Pro). iMac14,4 if iGPU-only, iMac15,1 with dGPU (native to Big Sur). Monterey: iMac16,2/iMac17,1 spoof. Ventura+: spoof iMac18,x/iMac19,1 (Sonoma/Sequoia) or MacPro7,1/iMac20,1 (Tahoe) WITH a supported AMD dGPU: HD 4400/4600 framebuffer removed in Ventura (OCLP root patch only). Laptops: MacBookAir6,2 (U dual) / MacBookPro11,1 / MacBookPro11,4 (H quad); laptops beyond Monterey only with OCLP iGPU patches.",
+   "igpuMaxMacos": 12,
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Haswell-E (HEDT)",
+   "family": 6,
+   "models": [
+    "0x3F"
+   ],
+   "cpuModelHex": [
+    63
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "iMacPro1,1",
+   "laptopSmbios": null,
+   "minMacos": 10.1,
+   "maxMacos": 26,
+   "dortaniaConfig": "haswell-e-hedt",
+   "laptopDortaniaConfig": null,
+   "notes": "X99. iMacPro1,1 up to Sequoia; Tahoe needs MacPro7,1. Needs AMD dGPU. SSDT-RTC0-RANGE/SSDT-UNC often required.",
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Broadwell",
+   "family": 6,
+   "models": [
+    "0x3D",
+    "0x47"
+   ],
+   "cpuModelHex": [
+    61,
+    71
+   ],
+   "formFactor": "both",
+   "desktopSmbios": "iMac16,2",
+   "laptopSmbios": "MacBookPro12,1",
+   "minMacos": 10.1,
+   "maxMacos": 26,
+   "dortaniaConfig": "haswell-broadwell",
+   "laptopDortaniaConfig": "haswell-broadwell-laptop",
+   "notes": "61 = ULT/ULX laptops (MacBookPro12,1 / MacBookAir7,2), 71 = desktop/H with Iris Pro 6200 (iMac16,2). iGPU framebuffer removed in Ventura; desktops beyond Monterey need AMD dGPU + newer SMBIOS (MacPro7,1/iMac20,1 for Tahoe).",
+   "igpuMaxMacos": 12,
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Broadwell-E/EP/DE (HEDT)",
+   "family": 6,
+   "models": [
+    "0x4F",
+    "0x56"
+   ],
+   "cpuModelHex": [
+    79,
+    86
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "iMacPro1,1",
+   "laptopSmbios": null,
+   "minMacos": 10.11,
+   "maxMacos": 26,
+   "dortaniaConfig": "broadwell-e-hedt",
+   "laptopDortaniaConfig": null,
+   "notes": "X99 Broadwell-E. iMacPro1,1 to Sequoia, MacPro7,1 for Tahoe. Needs AMD dGPU.",
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Skylake",
+   "family": 6,
+   "models": [
+    "0x5E"
+   ],
+   "cpuModelHex": [
+    94
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "iMac17,1",
+   "laptopSmbios": null,
+   "minMacos": 10.11,
+   "maxMacos": 26,
+   "dortaniaConfig": "skylake",
+   "laptopDortaniaConfig": null,
+   "notes": "Model 94 is Skylake-S desktop AND Skylake-H quad laptops (decide via DMI chassis). iMac17,1 native to Monterey. Ventura+: spoof iGPU as Kaby Lake (desktop HD 530 -> AAPL,ig-platform-id 00001259 + device-id 12590000) and use iMac18,1 (Ventura) / iMac19,1 (Sonoma/Sequoia) / iMac20,1 (Tahoe).",
+   "tahoeDesktopSmbios": "iMac20,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Skylake (mobile)",
+   "family": 6,
+   "models": [
+    "0x4E",
+    "0x5E"
+   ],
+   "cpuModelHex": [
+    78,
+    94
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": "MacBookPro13,1",
+   "minMacos": 10.11,
+   "maxMacos": 26,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": "skylake-laptop",
+   "notes": "78 = U/Y (MacBookPro13,1 dual-core 15W, MacBookPro13,2 28W, MacBook9,1 for Y), 94 = H quad (MacBookPro13,3). Ventura+ needs KBL iGPU spoof (ig-platform-id 00001B59 + device-id 16590000) and newer laptop SMBIOS; Tahoe only with MacBookPro16,x SMBIOS (low confidence for laptops).",
+   "tahoeLaptopSmbios": "MacBookPro16,2",
+   "confidence": "low"
+  },
+  {
+   "codename": "Skylake-X / Cascade Lake-X (HEDT)",
+   "family": 6,
+   "models": [
+    "0x55"
+   ],
+   "cpuModelHex": [
+    85
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "iMacPro1,1",
+   "laptopSmbios": null,
+   "minMacos": 10.13,
+   "maxMacos": 26,
+   "dortaniaConfig": "skylake-x-hedt",
+   "laptopDortaniaConfig": null,
+   "notes": "X299. iMacPro1,1 up to Sequoia; MacPro7,1 for Tahoe. SSDT-RTC0-RANGE, SSDT-UNC; AMD dGPU required. Model 85 also = Xeon Scalable (server).",
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Kaby Lake (desktop/H)",
+   "family": 6,
+   "models": [
+    "0x9E"
+   ],
+   "cpuModelHex": [
+    158
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "iMac18,3",
+   "laptopSmbios": "MacBookPro14,3",
+   "minMacos": 10.12,
+   "maxMacos": 26,
+   "dortaniaConfig": "kaby-lake",
+   "laptopDortaniaConfig": "kaby-lake-laptop",
+   "notes": "Model 158 stepping 9 only (steppings 10-13 = Coffee Lake). iMac18,1 (iGPU only) / iMac18,3 (dGPU): native to Ventura. Sonoma/Sequoia: iMac19,1; Tahoe: iMac20,1. HD 630 uses KBL framebuffer still present in Tahoe (medium confidence). H-series laptops: MacBookPro14,3.",
+   "steppings": [
+    9
+   ],
+   "tahoeDesktopSmbios": "iMac20,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Kaby Lake U/Y, Amber Lake, Kaby Lake-R",
+   "family": 6,
+   "models": [
+    "0x8E"
+   ],
+   "cpuModelHex": [
+    142
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": "MacBookPro14,1",
+   "minMacos": 10.12,
+   "maxMacos": 26,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": "kaby-lake-laptop",
+   "notes": "Model 142 stepping 9 = Kaby Lake U/Y and Amber Lake Y (MacBookAir8,1 for Amber); stepping 10 = Kaby Lake-R 8th gen U quad (UHD 620 0x5917, device-id 16590000) and Coffee Lake-U (Iris Plus 655, MacBookPro15,2). MacBookPro14,1/14,2 native to Ventura; Sonoma/Sequoia MacBookPro15,2/15,4; Tahoe MacBookPro16,2 spoof (low confidence).",
+   "steppings": [
+    9,
+    10
+   ],
+   "tahoeLaptopSmbios": "MacBookPro16,2",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Coffee Lake (desktop, 8th/9th gen)",
+   "family": 6,
+   "models": [
+    "0x9E"
+   ],
+   "cpuModelHex": [
+    158
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "iMac19,1",
+   "laptopSmbios": null,
+   "minMacos": 10.13,
+   "maxMacos": 26,
+   "dortaniaConfig": "coffee-lake",
+   "laptopDortaniaConfig": null,
+   "notes": "Model 158 steppings 10-13. iMac19,1 (iGPU) works to Sequoia; Tahoe dropped iMac19 -> use iMac20,1 (or MacPro7,1 with AMD dGPU). UHD 630 ig-platform-id 07009B3E. Pentium Gold/Celeron (UHD 610, no AVX2/AVX) need CryptexFixup on Ventura+ and an iGPU spoof. 300-series boards (non-Z370) need SSDT-PMC for NVRAM; Z390 often needs SSDT-AWAC + ProtectUefiServices. 'F' CPUs have no iGPU.",
+   "steppings": [
+    10,
+    11,
+    12,
+    13
+   ],
+   "tahoeDesktopSmbios": "iMac20,1",
+   "minMacosExact": "10.13.6",
+   "confidence": "high"
+  },
+  {
+   "codename": "Coffee Lake-H / Whiskey Lake-U / Coffee Lake-U (laptop)",
+   "family": 6,
+   "models": [
+    "0x9E",
+    "0x8E"
+   ],
+   "cpuModelHex": [
+    158,
+    142
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": "MacBookPro15,1",
+   "minMacos": 10.13,
+   "maxMacos": 26,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": "coffee-lake-laptop",
+   "notes": "158 st 10/13 = Coffee Lake-H (MacBookPro15,1 6-core / 15,3); 142 st 10 = Coffee Lake-U Iris 655 (MacBookPro15,2); 142 st 11/12 = Whiskey Lake-U (MacBookPro15,4 / 15,2; UHD 620 0x3EA0 needs device-id 9B3E0000). Ambiguous: 142 st 12 also some Comet Lake-U 4-core. Tahoe: MacBookPro16,1 (H) or 16,2 (U) spoof.",
+   "steppings": [
+    10,
+    11,
+    12,
+    13
+   ],
+   "steppingsByModel": {
+    "158": [
+     10,
+     13
+    ],
+    "142": [
+     10,
+     11,
+     12
+    ]
+   },
+   "tahoeLaptopSmbios": "MacBookPro16,1",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Comet Lake (desktop, 10th gen)",
+   "family": 6,
+   "models": [
+    "0xA5"
+   ],
+   "cpuModelHex": [
+    165
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "iMac20,1",
+   "laptopSmbios": null,
+   "minMacos": 10.15,
+   "maxMacos": 26,
+   "dortaniaConfig": "comet-lake",
+   "laptopDortaniaConfig": null,
+   "notes": "Model 165 desktop and H laptops. iMac20,1 (<=i7/8-core) / iMac20,2 (i9 10-core); both supported by Tahoe. Min 10.15.4 (Z490/B460/H470). UHD 630 ig 07009B3E + device-id 9B3E0000. Needs SSDT-AWAC, SSDT-RHUB (some ASUS/other boards), SSDT-EC-USBX, SSDT-PLUG. 400-series has native NVRAM. 'F' CPUs no iGPU -> needs AMD dGPU.",
+   "tahoeDesktopSmbios": "iMac20,1",
+   "minMacosExact": "10.15.4",
+   "i9Smbios": "iMac20,2",
+   "confidence": "high"
+  },
+  {
+   "codename": "Comet Lake (laptop H/U)",
+   "family": 6,
+   "models": [
+    "0xA5",
+    "0xA6",
+    "0x8E"
+   ],
+   "cpuModelHex": [
+    165,
+    166,
+    142
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": "MacBookPro16,1",
+   "minMacos": 10.15,
+   "maxMacos": 26,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": "coffee-lake-plus-laptop",
+   "notes": "165 = Comet Lake-H (MacBookPro16,1 / 16,4), 166 = Comet Lake-U 6-core, 142 stepping 12 = Comet Lake-U 4-core (ambiguous with Whiskey Lake). U-series: MacBookPro16,2 (Tahoe-supported) or MacBookPro16,3 (max Sequoia). iGPU ig 0900A53E + device-id 9B3E0000. Min 10.15.4.",
+   "steppings": null,
+   "steppingsByModel": {
+    "142": [
+     12
+    ]
+   },
+   "tahoeLaptopSmbios": "MacBookPro16,2",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Ice Lake (laptop 10th gen)",
+   "family": 6,
+   "models": [
+    "0x7D",
+    "0x7E"
+   ],
+   "cpuModelHex": [
+    125,
+    126
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": "MacBookPro16,2",
+   "minMacos": 10.15,
+   "maxMacos": 26,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": "ice-lake-laptop",
+   "notes": "Only Ice Lake-U/Y with Iris Plus G4/G7 (Dortania supported). MacBookAir9,1 (Y) / MacBookPro16,2 (U) - 16,2 supported in Tahoe. Min 10.15.4. Boot args -igfxcdc -igfxdvmt -igfxdbeo and DVMT >= 64MB / iGPU patches; I2C trackpads via VoodooI2C. Intel Wi-Fi only (CNVi AX201 ok).",
+   "minMacosExact": "10.15.4",
+   "confidence": "medium"
+  },
+  {
+   "codename": "Ice Lake-SP/D (server)",
+   "family": 6,
+   "models": [
+    "0x6A",
+    "0x6C"
+   ],
+   "cpuModelHex": [
+    106,
+    108
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": null,
+   "laptopSmbios": null,
+   "minMacos": null,
+   "maxMacos": null,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": null,
+   "notes": "Xeon Ice Lake server: not a supported Hackintosh target.",
+   "supported": false,
+   "confidence": "medium"
+  },
+  {
+   "codename": "Tiger Lake (11th gen laptop)",
+   "family": 6,
+   "models": [
+    "0x8C",
+    "0x8D"
+   ],
+   "cpuModelHex": [
+    140,
+    141
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": null,
+   "minMacos": null,
+   "maxMacos": null,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": null,
+   "notes": "UNSUPPORTED: Intel Xe iGPU has no macOS driver and laptops cannot use a dGPU display path; Intel 11th gen+ laptops are not viable.",
+   "supported": false,
+   "confidence": "high"
+  },
+  {
+   "codename": "Rocket Lake (11th gen desktop)",
+   "family": 6,
+   "models": [
+    "0xA7"
+   ],
+   "cpuModelHex": [
+    167
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "MacPro7,1",
+   "laptopSmbios": null,
+   "minMacos": 11,
+   "maxMacos": 26,
+   "dortaniaConfig": "comet-lake",
+   "laptopDortaniaConfig": null,
+   "notes": "Desktop only. UHD 750 (Xe) iGPU unsupported: requires supported AMD dGPU. Use Comet Lake config (or iMac20,1/MacPro7,1 SMBIOS). Some setups need a Comet Lake CPUID spoof (Cpuid1Data 55060A00000000000000000000000000, Cpuid1Mask FFFFFFFF000000000000000000000000) and SSDT-RHUB/AWAC. Community-supported, not covered by Dortania.",
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "requiresDgpu": true,
+   "confidence": "low"
+  },
+  {
+   "codename": "Alder Lake (12th gen desktop)",
+   "family": 6,
+   "models": [
+    "0x97"
+   ],
+   "cpuModelHex": [
+    151
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "MacPro7,1",
+   "laptopSmbios": null,
+   "minMacos": 12,
+   "maxMacos": 26,
+   "dortaniaConfig": "alder-lake",
+   "laptopDortaniaConfig": null,
+   "notes": "Hybrid P+E cores. Needs ProvideCurrentCpuInfo=true and CpuTopologyRebuild.kext (or disable E-cores in BIOS); UHD 770 iGPU unsupported -> AMD dGPU required. SMBIOS MacPro7,1 (Tahoe-capable) or iMac20,1/iMacPro1,1. Not covered by Dortania; community (Monterey 12.x+ recommended). Some Z690/Z790 need SSDT-PLUG-ALT (CPU objects are Device, not Processor) and SSDT-AWAC/RHUB.",
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "requiresDgpu": true,
+   "hybrid": true,
+   "confidence": "medium"
+  },
+  {
+   "codename": "Alder Lake (mobile P/U/H, N)",
+   "family": 6,
+   "models": [
+    "0x9A",
+    "0xBE"
+   ],
+   "cpuModelHex": [
+    154,
+    190
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": null,
+   "minMacos": null,
+   "maxMacos": null,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": null,
+   "notes": "UNSUPPORTED: Xe iGPU, no usable display output in macOS. Alder Lake-N (190) likewise.",
+   "supported": false,
+   "confidence": "high"
+  },
+  {
+   "codename": "Raptor Lake (13th/14th gen desktop)",
+   "family": 6,
+   "models": [
+    "0xB7",
+    "0xBF"
+   ],
+   "cpuModelHex": [
+    183,
+    191
+   ],
+   "formFactor": "desktop",
+   "desktopSmbios": "MacPro7,1",
+   "laptopSmbios": null,
+   "minMacos": 12,
+   "maxMacos": 26,
+   "dortaniaConfig": "alder-lake",
+   "laptopDortaniaConfig": null,
+   "notes": "Same as Alder Lake: hybrid CPU (ProvideCurrentCpuInfo + CpuTopologyRebuild or E-cores off), AMD dGPU required, MacPro7,1 SMBIOS. Model 191 = Raptor Lake-S refresh/'non-K' dies. Community-supported.",
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "requiresDgpu": true,
+   "hybrid": true,
+   "confidence": "medium"
+  },
+  {
+   "codename": "Raptor Lake (mobile)",
+   "family": 6,
+   "models": [
+    "0xBA"
+   ],
+   "cpuModelHex": [
+    186
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": null,
+   "minMacos": null,
+   "maxMacos": null,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": null,
+   "notes": "UNSUPPORTED: Xe iGPU (no macOS driver).",
+   "supported": false,
+   "confidence": "high"
+  },
+  {
+   "codename": "Meteor Lake / Lunar Lake (Core Ultra laptop)",
+   "family": 6,
+   "models": [
+    "0xAA",
+    "0xAC",
+    "0xBD"
+   ],
+   "cpuModelHex": [
+    170,
+    172,
+    189
+   ],
+   "formFactor": "laptop",
+   "desktopSmbios": null,
+   "laptopSmbios": null,
+   "minMacos": null,
+   "maxMacos": null,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": null,
+   "notes": "UNSUPPORTED: Xe/Arc iGPU, NPU tile architecture; no macOS path.",
+   "supported": false,
+   "confidence": "high"
+  },
+  {
+   "codename": "Arrow Lake (Core Ultra 200S desktop / 200H)",
+   "family": 6,
+   "models": [
+    "0xC5",
+    "0xC6"
+   ],
+   "cpuModelHex": [
+    197,
+    198
+   ],
+   "formFactor": "both",
+   "desktopSmbios": "MacPro7,1",
+   "laptopSmbios": null,
+   "minMacos": 15,
+   "maxMacos": 26,
+   "dortaniaConfig": "alder-lake",
+   "laptopDortaniaConfig": null,
+   "notes": "Desktop Arrow Lake-S (198) is experimental: no Hyper-Threading, hybrid cores, Arc-class iGPU unsupported; a few community reports boot Sequoia/Tahoe with ProvideCurrentCpuInfo, CpuTopologyRebuild and AMD dGPU. Treat as limited/unsupported. Laptops (197) unsupported.",
+   "tahoeDesktopSmbios": "MacPro7,1",
+   "requiresDgpu": true,
+   "hybrid": true,
+   "supported": "limited",
+   "confidence": "low"
+  },
+  {
+   "codename": "Atom / Celeron N / Pentium Silver (Silvermont..Tremont, Gemini Lake, Jasper Lake)",
+   "family": 6,
+   "models": [
+    "0x37",
+    "0x4C",
+    "0x4D",
+    "0x5A",
+    "0x5C",
+    "0x5F",
+    "0x7A",
+    "0x86",
+    "0x8A",
+    "0x96",
+    "0x9C"
+   ],
+   "cpuModelHex": [
+    55,
+    76,
+    77,
+    90,
+    92,
+    95,
+    122,
+    134,
+    138,
+    150,
+    156
+   ],
+   "formFactor": "both",
+   "desktopSmbios": null,
+   "laptopSmbios": null,
+   "minMacos": null,
+   "maxMacos": null,
+   "dortaniaConfig": null,
+   "laptopDortaniaConfig": null,
+   "notes": "UNSUPPORTED: Atom-class cores and UHD 600/605/Jasper Lake iGPUs have no macOS support.",
+   "supported": false,
+   "confidence": "high"
+  }
+ ],
+ "amdCpu": [
+  {
+   "family": 21,
+   "name": "Bulldozer/Piledriver/Steamroller/Excavator (15h, FX/A-series)",
+   "models": null,
+   "desktopSmbios": "MacPro6,1 / iMacPro1,1",
+   "laptopSmbios": null,
+   "maxMacos": 12,
+   "kernelPatches": "AMD_Vanilla (15h_16h)",
+   "supported": "legacy",
+   "notes": "AMD_Vanilla 15h/16h patches; no AVX2 on most (Ventura+ needs CryptexFixup); considered legacy and unreliable. Laptop APUs unsupported.",
+   "confidence": "low"
+  },
+  {
+   "family": 22,
+   "name": "Jaguar/Puma (16h, Athlon 5350 etc.)",
+   "models": null,
+   "desktopSmbios": "MacPro6,1",
+   "laptopSmbios": null,
+   "maxMacos": 12,
+   "kernelPatches": "AMD_Vanilla (15h_16h)",
+   "supported": "legacy",
+   "notes": "Legacy, low performance; no AVX2.",
+   "confidence": "low"
+  },
+  {
+   "family": 23,
+   "name": "Zen / Zen+ / Zen2 (Ryzen 1000-3000, Threadripper 1000-3000, Athlon 200GE/3000G)",
+   "models": [
+    1,
+    8,
+    17,
+    24,
+    49,
+    96,
+    104,
+    113,
+    144,
+    160
+   ],
+   "modelNames": {
+    "1": "Summit Ridge / Whitehaven (Zen)",
+    "8": "Pinnacle Ridge / Colfax (Zen+)",
+    "17": "Raven Ridge APU (Vega iGPU)",
+    "24": "Picasso APU (Vega iGPU)",
+    "49": "Castle Peak TR3000 / Rome",
+    "96": "Renoir APU (Zen2, Vega)",
+    "104": "Lucienne APU (Zen2, Vega)",
+    "113": "Matisse (Zen2)",
+    "144": "Van Gogh (Steam Deck, unsupported)",
+    "160": "Mendocino (RDNA2 iGPU, unsupported)"
+   },
+   "desktopSmbios": "MacPro7,1",
+   "altDesktopSmbios": "iMacPro1,1 (max Sequoia)",
+   "laptopSmbios": "MacBookPro16,3",
+   "maxMacos": 26,
+   "kernelPatches": "AMD_Vanilla",
+   "notes": "Desktop: needs a supported AMD dGPU (no NVIDIA past High Sierra). Kernel->Patch from AMD-OSX/AMD_Vanilla (edit the 3 'algrey - Force cpuid_cores_per_package' patches with your physical core count). MacPro7,1 is the only AMD-friendly SMBIOS that Tahoe supports (iMacPro1,1 max Sequoia). No VT-d/AppleVTD; Intel Wi-Fi via itlwm works; AppleBCMWLANCompanion not usable. Hyper-V/virtualization (VMs in macOS) unavailable; some apps (Adobe, Docker) need extra patches/workarounds. APU iGPUs (Raven/Picasso/Renoir/Lucienne) only via NootedRed: its license forbids use by AI tools, so the app must NOT download it automatically - the user must add NootedRed.kext manually. AMD laptops: MacBookPro16,3 (max Sequoia; Tahoe would need MacBookPro16,2 spoof, low confidence); trackpads on AMD I2C/GPIO are often unsupported.",
+   "laptopMaxMacos": 15,
+   "confidence": "medium"
+  },
+  {
+   "family": 25,
+   "name": "Zen3 / Zen3+ / Zen4 (Ryzen 5000/6000/7000/8000)",
+   "models": [
+    1,
+    8,
+    24,
+    33,
+    68,
+    80,
+    97,
+    116,
+    117,
+    120
+   ],
+   "modelNames": {
+    "1": "Milan (EPYC)",
+    "8": "Chagall (TR Pro 5000)",
+    "24": "Storm Peak (TR 7000)",
+    "33": "Vermeer (Zen3 desktop)",
+    "68": "Rembrandt (Zen3+, RDNA2 680M - unsupported iGPU)",
+    "80": "Cezanne / Barcelo APU (Zen3, Vega iGPU -> NootedRed)",
+    "97": "Raphael / Dragon Range (Zen4; RDNA2 2CU iGPU unsupported)",
+    "116": "Phoenix (Zen4, 780M - unsupported)",
+    "117": "Hawk Point (unsupported iGPU)",
+    "120": "Phoenix2 (unsupported iGPU)"
+   },
+   "desktopSmbios": "MacPro7,1",
+   "altDesktopSmbios": "iMacPro1,1 (max Sequoia)",
+   "laptopSmbios": "MacBookPro16,3",
+   "maxMacos": 26,
+   "kernelPatches": "AMD_Vanilla",
+   "notes": "Desktop: needs a supported AMD dGPU (no NVIDIA past High Sierra). Kernel->Patch from AMD-OSX/AMD_Vanilla (edit the 3 'algrey - Force cpuid_cores_per_package' patches with your physical core count). MacPro7,1 is the only AMD-friendly SMBIOS that Tahoe supports (iMacPro1,1 max Sequoia). No VT-d/AppleVTD; Intel Wi-Fi via itlwm works; AppleBCMWLANCompanion not usable. Hyper-V/virtualization (VMs in macOS) unavailable; some apps (Adobe, Docker) need extra patches/workarounds. Zen4 (AM5) supported by current AMD_Vanilla; Zen4 integrated graphics unusable. Cezanne/Barcelo laptops need NootedRed (license forbids AI use; must be added by the user). Rembrandt/Phoenix laptops: no iGPU driver -> not viable.",
+   "laptopMaxMacos": 15,
+   "confidence": "medium"
+  },
+  {
+   "family": 26,
+   "name": "Zen5 (Ryzen 9000 Granite Ridge, Ryzen AI 300 Strix)",
+   "models": [
+    36,
+    68,
+    96,
+    112
+   ],
+   "modelNames": {
+    "68": "Granite Ridge (desktop)",
+    "36": "Strix Point (laptop, unsupported)",
+    "112": "Strix Halo (unsupported)",
+    "96": "Krackan Point (laptop, unsupported)"
+   },
+   "desktopSmbios": "MacPro7,1",
+   "laptopSmbios": null,
+   "maxMacos": 26,
+   "kernelPatches": "AMD_Vanilla (1Ah support in recent revisions)",
+   "notes": "Desktop: needs a supported AMD dGPU (no NVIDIA past High Sierra). Kernel->Patch from AMD-OSX/AMD_Vanilla (edit the 3 'algrey - Force cpuid_cores_per_package' patches with your physical core count). MacPro7,1 is the only AMD-friendly SMBIOS that Tahoe supports (iMacPro1,1 max Sequoia). No VT-d/AppleVTD; Intel Wi-Fi via itlwm works; AppleBCMWLANCompanion not usable. Hyper-V/virtualization (VMs in macOS) unavailable; some apps (Adobe, Docker) need extra patches/workarounds. Zen5 desktop support is recent/community; laptops (RDNA3.5 iGPU) unsupported.",
+   "laptopMaxMacos": null,
+   "confidence": "low"
+  }
+ ],
+ "gpu": [
+  {
+   "vendor": "8086",
+   "devices": [
+    "0102",
+    "0106",
+    "0112",
+    "0116",
+    "0122",
+    "0126",
+    "010a"
+   ],
+   "name": "Intel HD Graphics 2000/3000 (Sandy Bridge)",
+   "support": "oclp",
+   "minMacos": 10.6,
+   "maxMacos": 10.13,
+   "bootArgs": "",
+   "deviceProperties": {
+    "AAPL,snb-platform-id": "10000300",
+    "device-id": "26010000"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,snb-platform-id": "00000100"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,snb-platform-id": "00000500"
+   },
+   "notes": "HD 3000 only (HD 2000 0x0102/0x0106 unsupported). Native to High Sierra; Mojave+ only through OCLP non-Metal root patches (no acceleration on Hackintosh without them). desktop: snb-platform-id 10000300 + device-id 26010000.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "0162",
+    "0166"
+   ],
+   "name": "Intel HD Graphics 4000 (Ivy Bridge)",
+   "support": "whatevergreen",
+   "minMacos": 10.8,
+   "maxMacos": 11,
+   "deviceProperties": {
+    "AAPL,ig-platform-id": "0A006601"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,ig-platform-id": "07006201"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "03006601",
+    "_alt": "04006601 for 1600x900 or higher panels"
+   },
+   "oclpMaxMacos": 15,
+   "notes": "Driver removed in Monterey: Monterey+ requires OCLP root patch. HD 2500 (0x0152/0x015a) unsupported (headless only).",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "0152",
+    "015a"
+   ],
+   "name": "Intel HD Graphics 2500 (Ivy Bridge)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "notes": "Not supported for display; use headless 07006201 with a dGPU.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "0412",
+    "0416",
+    "041e",
+    "0a16",
+    "0a1e",
+    "0a26",
+    "0a2e",
+    "0d22",
+    "0d26",
+    "0d16",
+    "0a06",
+    "0402",
+    "0406"
+   ],
+   "name": "Intel HD 4200/4400/4600/5000, Iris 5100, Iris Pro 5200 (Haswell)",
+   "support": "whatevergreen",
+   "minMacos": 10.8,
+   "maxMacos": 12,
+   "deviceProperties": {
+    "AAPL,ig-platform-id": "0300220D"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,ig-platform-id": "04001204"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "0500260A",
+    "framebuffer-patch-enable": "01000000",
+    "framebuffer-cursormem": "00009000"
+   },
+   "oclpMaxMacos": 15,
+   "partial": true,
+   "notes": "Desktop HD 4400 (0x041e) needs device-id 12040000. Framebuffer removed in Ventura (OCLP only). Pentium/Celeron HD (0x0402/0x0406) unsupported. Laptop HD 4400 0x0a16 commonly 0600260A.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "1612",
+    "1616",
+    "161e",
+    "1626",
+    "162b",
+    "1622",
+    "1606"
+   ],
+   "name": "Intel HD 5300/5500/5600/6000, Iris 6100, Iris Pro 6200 (Broadwell)",
+   "support": "whatevergreen",
+   "minMacos": 10.1,
+   "maxMacos": 12,
+   "deviceProperties": {
+    "AAPL,ig-platform-id": "07002216"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,ig-platform-id": "04002216"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "06002616"
+   },
+   "oclpMaxMacos": 15,
+   "notes": "Removed in Ventura (OCLP only). HD 5300 (161e) typically 01001E16 (MacBook8,1).",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "1912",
+    "191b",
+    "1916",
+    "191e",
+    "1926",
+    "1927",
+    "193b",
+    "1902",
+    "1906"
+   ],
+   "name": "Intel HD 510/515/520/530, Iris 540/550, Iris Pro 580 (Skylake)",
+   "support": "whatevergreen",
+   "minMacos": 10.11,
+   "maxMacos": 26,
+   "deviceProperties": {
+    "AAPL,ig-platform-id": "00001219"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,ig-platform-id": "01001219"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "00001619"
+   },
+   "venturaPlusDeviceProperties": {
+    "desktop": {
+     "AAPL,ig-platform-id": "00001259",
+     "device-id": "12590000"
+    },
+    "laptop": {
+     "AAPL,ig-platform-id": "00001B59",
+     "device-id": "16590000"
+    }
+   },
+   "notes": "Native to Monterey. Ventura+ requires spoofing as Kaby Lake (see venturaPlusDeviceProperties). HD 510 (1902/1906) needs device-id spoof (e.g. 12190000) and is limited.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "5912",
+    "591b",
+    "5916",
+    "5917",
+    "591e",
+    "5926",
+    "5927",
+    "5902",
+    "591c",
+    "87c0",
+    "87ca"
+   ],
+   "name": "Intel HD 610/615/620/630, UHD 617/620, Iris Plus 640/650 (Kaby Lake / Kaby Lake-R / Amber Lake)",
+   "support": "whatevergreen",
+   "minMacos": 10.12,
+   "maxMacos": 26,
+   "deviceProperties": {
+    "AAPL,ig-platform-id": "00001259"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,ig-platform-id": "03001259"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "00001B59"
+   },
+   "amberLakeDeviceProperties": {
+    "AAPL,ig-platform-id": "0000C087"
+   },
+   "notes": "Kaby Lake-R UHD 620 (0x5917) laptops: add device-id 16590000. HD 610 (0x5902) desktop: device-id 12590000. KBL framebuffer is still shipped in Tahoe (used by Coffee/Comet), so works up to 26 with a Tahoe-supported SMBIOS.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "3e92",
+    "3e91",
+    "3e98",
+    "3e9b",
+    "3e90",
+    "3e93",
+    "3ea0",
+    "3ea5",
+    "3ea6",
+    "3e9c"
+   ],
+   "name": "Intel UHD 610/620/630, Iris Plus 655 (Coffee Lake / Whiskey Lake)",
+   "support": "whatevergreen",
+   "minMacos": 10.13,
+   "maxMacos": 26,
+   "deviceProperties": {
+    "AAPL,ig-platform-id": "07009B3E"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,ig-platform-id": "0300913E"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "0900A53E"
+   },
+   "notes": "Desktop UHD 630 with display: 07009B3E (alt 00009B3E). Headless (dGPU drives displays): 0300913E. Laptop: 0900A53E. Whiskey Lake UHD 620 (0x3ea0) laptop: device-id 9B3E0000. UHD 610 (0x3e90/0x3e93, Pentium/Celeron) needs device-id spoof 923E0000 and is weak. Iris Plus 655 (0x3ea5): 0000A53E. Keep DVMT pre-alloc >= 64MB or apply framebuffer-stolenmem patch.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "9bc5",
+    "9bc8",
+    "9bc4",
+    "9b41",
+    "9bca",
+    "9bcc",
+    "9be6",
+    "9bf6",
+    "9ba8",
+    "9bc6"
+   ],
+   "name": "Intel UHD 610/620/630 (Comet Lake)",
+   "support": "whatevergreen",
+   "minMacos": 10.15,
+   "maxMacos": 26,
+   "deviceProperties": {
+    "AAPL,ig-platform-id": "07009B3E",
+    "device-id": "9B3E0000"
+   },
+   "headlessDeviceProperties": {
+    "AAPL,ig-platform-id": "0300C89B"
+   },
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "0900A53E",
+    "device-id": "9B3E0000"
+   },
+   "notes": "Min 10.15.4. Desktop UHD 630 (0x9bc5/0x9bc8) display: 07009B3E + device-id 9B3E0000; headless 0300C89B. Comet Lake-U UHD (0x9b41/0x9bca): 0900A53E + device-id 9B3E0000.",
+   "partial": true,
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "8a52",
+    "8a5c",
+    "8a56",
+    "8a5a",
+    "8a51",
+    "8a53",
+    "8a5b",
+    "8a5d",
+    "8a71"
+   ],
+   "name": "Intel Iris Plus Graphics G4/G7 (Ice Lake)",
+   "support": "whatevergreen",
+   "minMacos": 10.15,
+   "maxMacos": 26,
+   "bootArgs": "-igfxcdc -igfxdvmt -igfxdbeo",
+   "laptopDeviceProperties": {
+    "AAPL,ig-platform-id": "0000528A"
+   },
+   "notes": "Laptop only. Min 10.15.4. Boot args per Dortania Ice Lake: -igfxcdc (CD clock), -igfxdvmt (DVMT fix), -igfxdbeo (DBuf). Use 0100528A alt if internal display issues. Requires SSDT-PNLF for backlight.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "9a49",
+    "9a40",
+    "9a60",
+    "9a68",
+    "9a70",
+    "9a78",
+    "4c8a",
+    "4c8b",
+    "4c90",
+    "4c9a",
+    "4680",
+    "4682",
+    "4688",
+    "468a",
+    "4690",
+    "4692",
+    "4693",
+    "46a6",
+    "46a8",
+    "46aa",
+    "46b3",
+    "46c3",
+    "46d0",
+    "46d1",
+    "46d2",
+    "a780",
+    "a781",
+    "a782",
+    "a788",
+    "a789",
+    "a78a",
+    "a78b",
+    "a7a0",
+    "a7a1",
+    "a7a8",
+    "a7a9",
+    "7d40",
+    "7d45",
+    "7d55",
+    "7dd5",
+    "7d67",
+    "64a0",
+    "56a0",
+    "56a1",
+    "56a5",
+    "56a6",
+    "5690",
+    "5691",
+    "5692",
+    "5693",
+    "5694",
+    "e20b",
+    "e20c"
+   ],
+   "name": "Intel UHD 730/750/770, Iris Xe, Arc (Rocket Lake+, Tiger Lake+, Alder/Raptor/Meteor/Lunar/Arrow Lake, Arc A/B-series)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "partial": true,
+   "notes": "No macOS driver for Gen12+/Xe/Arc graphics. Desktops need a supported AMD dGPU and the iGPU disabled/headless (no ig-platform-id); laptops are not viable.",
+   "confidence": "high"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "3184",
+    "3185",
+    "4e55",
+    "4e61",
+    "4e71",
+    "4555",
+    "4571"
+   ],
+   "name": "Intel UHD 600/605/Jasper/Elkhart Lake (Atom-class)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "partial": true,
+   "notes": "Atom/Celeron N/Pentium Silver graphics: unsupported.",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "6798",
+    "679a",
+    "6818",
+    "6819",
+    "6810",
+    "6811",
+    "665c",
+    "665d",
+    "67b0",
+    "67b1",
+    "6939",
+    "6938",
+    "7300",
+    "6658"
+   ],
+   "name": "AMD GCN 1-3 (HD 7000, R9 200/300, R9 Fury/Nano, Tahiti/Pitcairn/Bonaire/Hawaii/Tonga/Fiji)",
+   "support": "oclp",
+   "minMacos": 10.8,
+   "maxMacos": 12,
+   "bootArgs": "",
+   "oclpMaxMacos": 15,
+   "partial": true,
+   "notes": "Native up to Monterey; Ventura removed pre-Polaris AMD drivers -> OCLP root patch (AVX2 Ventura+ restriction on legacy Metal stack; low reliability on Hackintosh).",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "67df",
+    "67ef",
+    "67ff",
+    "67e3",
+    "67c4",
+    "67c7",
+    "67e0",
+    "67e8",
+    "6fdf"
+   ],
+   "name": "AMD Polaris (RX 460/470/480/560/570/580/590, WX 4100/5100/7100)",
+   "support": "native",
+   "minMacos": 10.12,
+   "maxMacos": 26,
+   "bootArgs": "",
+   "partial": true,
+   "notes": "Plug-and-play; WhateverGreen recommended (dropped on Tahoe if it panics). RX 560/550 Baffin 67ff ok. RX 580 2048SP (6fdf) works in recent macOS. Still supported on Tahoe (Mac Pro 2019 580X).",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "699f"
+   ],
+   "name": "AMD Polaris 12 'Lexa' (RX 540/550 some, Pro WX 2100/3100)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "notes": "Lexa core is not supported natively (spoofing gives no acceleration reliably). Check device-id: only Baffin (67ff) RX 550/560 work.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "687f",
+    "6863",
+    "6867",
+    "66af"
+   ],
+   "name": "AMD Vega 56/64/Frontier, Radeon VII",
+   "support": "native",
+   "minMacos": 10.13,
+   "maxMacos": 26,
+   "notes": "Native. Radeon VII (66af) min 10.14.5. Vega 56/64 min 10.12.6/10.13. Supported on Tahoe (Mac Pro Vega II family).",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "731f",
+    "7340",
+    "7341",
+    "7347",
+    "734f",
+    "7360",
+    "7362"
+   ],
+   "name": "AMD Navi 10/12/14 (RX 5500/5600/5700, 5500 XT, Pro W5500/W5700)",
+   "support": "native",
+   "minMacos": 10.15,
+   "maxMacos": 26,
+   "bootArgs": "agdpmod=pikera",
+   "notes": "Navi 10 (731f: RX 5600/5700/XT) min 10.15.1; Navi 14 (7340: RX 5500/XT) min 10.15.2 (desktop 5500 XT best with MacPro7,1/iMacPro1,1 SMBIOS). agdpmod=pikera needed for black screen with WhateverGreen. On Tahoe WEG may panic: remove WEG and add the pikera kernel patch manually.",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "73bf",
+    "73a5",
+    "73af",
+    "73a2",
+    "73ab"
+   ],
+   "name": "AMD Navi 21 (RX 6800 / 6800 XT / 6900 XT / 6950 XT, Pro W6800)",
+   "support": "native",
+   "minMacos": 11.4,
+   "maxMacos": 26,
+   "bootArgs": "agdpmod=pikera",
+   "partial": true,
+   "notes": "73bf (6800/6800XT/6900XT reference XTX) native since 11.4. XTXH 6900 XT (73af) and 6950 XT (73a5) need device-id spoof to 73BF (low confidence on which revisions). agdpmod=pikera if black screen.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "73ff",
+    "73ef",
+    "73e3"
+   ],
+   "name": "AMD Navi 23 (RX 6600 / 6600 XT / 6650 XT, Pro W6600)",
+   "support": "native",
+   "minMacos": 12.1,
+   "maxMacos": 26,
+   "bootArgs": "agdpmod=pikera",
+   "notes": "Native since Monterey 12.1. RX 6600M laptops not usable (laptop dGPU path). RX 6650 XT (73ef) supported.",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "73df"
+   ],
+   "name": "AMD Navi 22 (RX 6700 / 6700 XT / 6750 XT)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "altKext": "NootRX (ChefKissInc)",
+   "notes": "No Apple driver for Navi 22. Community kext NootRX (ChefKissInc) adds limited support - experimental; same licensing caution as NootedRed (user must add it manually). Treat as limited.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "743f",
+    "7422",
+    "7423",
+    "7424"
+   ],
+   "name": "AMD Navi 24 (RX 6400 / 6500 XT)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "notes": "No macOS driver.",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "744c",
+    "7448",
+    "745e",
+    "747e",
+    "7480",
+    "7483",
+    "7489",
+    "7550",
+    "7551",
+    "7590"
+   ],
+   "name": "AMD RDNA3/RDNA4 (RX 7000 / RX 9000 series)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "partial": true,
+   "notes": "RX 7600/7700/7800/7900 and RX 9060/9070: no macOS driver and none will come (macOS 27 is Apple Silicon only).",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "15dd",
+    "15d8"
+   ],
+   "name": "AMD Radeon Vega iGPU (Raven Ridge / Picasso / Raven2 / Dali)",
+   "support": "nootedred",
+   "minMacos": 10.15,
+   "maxMacos": 15,
+   "notes": "Only via NootedRed (ChefKissInc). License forbids AI use/redistribution: the app must ask the user to download and add NootedRed.kext manually. Recommended SMBIOS MacBookPro16,3 / iMac20,1 / MacPro7,1. Tahoe support unverified.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "1636",
+    "164c",
+    "1638"
+   ],
+   "name": "AMD Radeon Vega iGPU (Renoir / Lucienne / Cezanne / Barcelo)",
+   "support": "nootedred",
+   "minMacos": 10.15,
+   "maxMacos": 15,
+   "notes": "NootedRed only (user must add manually because of its license). Tahoe support unverified.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "1002",
+   "devices": [
+    "1681",
+    "15bf",
+    "15c8",
+    "1900",
+    "1901",
+    "164e",
+    "163f",
+    "1506",
+    "150e",
+    "1586",
+    "1114"
+   ],
+   "name": "AMD RDNA2/RDNA3/3.5 iGPU (Rembrandt 680M, Phoenix 780M/760M, Hawk Point, Raphael/Granite Ridge 2CU, Van Gogh, Mendocino, Strix)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "partial": true,
+   "notes": "Not supported by NootedRed (Vega-only) or any Apple driver. Desktop: disable/ignore iGPU and use an AMD dGPU; laptop: not viable.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "10de",
+   "devices": [
+    "0dc4",
+    "0de1",
+    "0e22",
+    "1080",
+    "1081",
+    "1086",
+    "1201",
+    "1244"
+   ],
+   "name": "NVIDIA Fermi (GT 4xx/5xx, GTX 460-590)",
+   "support": "oclp",
+   "minMacos": 10.6,
+   "maxMacos": 10.13,
+   "oclpMaxMacos": 15,
+   "partial": true,
+   "notes": "Apple Fermi drivers work up to High Sierra (reports up to Big Sur for some cards); newer only via OCLP. Treat as legacy; replace with AMD dGPU.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "10de",
+   "devices": [
+    "0fc1",
+    "0fc6",
+    "0fc8",
+    "0fcd",
+    "0fe0",
+    "0fe9",
+    "0fea",
+    "0ffb",
+    "0ffc",
+    "1004",
+    "1005",
+    "100a",
+    "1180",
+    "1183",
+    "1184",
+    "1185",
+    "1187",
+    "1188",
+    "1189",
+    "118a",
+    "11a0",
+    "11a1",
+    "11c0",
+    "11c2",
+    "11c6",
+    "11e0",
+    "11e1",
+    "11e2",
+    "11e3",
+    "11fa",
+    "1280",
+    "1281",
+    "1282",
+    "1284",
+    "1286",
+    "1287",
+    "1288",
+    "1289",
+    "128b",
+    "0fc9",
+    "1290",
+    "1292",
+    "1293",
+    "1295"
+   ],
+   "name": "NVIDIA Kepler (GT 640/710/730 GK208, GTX 650-780 Ti, Titan, Quadro K)",
+   "support": "native",
+   "minMacos": 10.8,
+   "maxMacos": 11,
+   "oclpMaxMacos": 15,
+   "partial": true,
+   "notes": "Native up to Big Sur 11. Monterey removed Kepler: OCLP root patch possible (unsupported/fragile on Hackintosh). GT 710/730 must be the GK208 Kepler variants (128b/1287/1288); Fermi GT 730 (0f02/1281?) differ.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "10de",
+   "devices": [
+    "1380",
+    "1381",
+    "1390",
+    "1401",
+    "1402",
+    "13c0",
+    "13c2",
+    "17c2",
+    "17c8",
+    "1406",
+    "1c81",
+    "1c82",
+    "1c8c",
+    "1c03",
+    "1c02",
+    "1c06",
+    "1b81",
+    "1b82",
+    "1b80",
+    "1b06",
+    "1b00",
+    "1b02",
+    "1d01",
+    "1d02"
+   ],
+   "name": "NVIDIA Maxwell / Pascal (GTX 750-980 Ti, GTX 1050-1080 Ti, GT 1030, Titan X/Xp)",
+   "support": "unsupported",
+   "minMacos": 10.1,
+   "maxMacos": 10.13,
+   "partial": true,
+   "notes": "Only High Sierra 10.13.6 with NVIDIA Web Drivers. Unsupported on Mojave and later (Big Sur+ impossible). Laptop: disable dGPU.",
+   "confidence": "high"
+  },
+  {
+   "vendor": "10de",
+   "devices": [
+    "1f02",
+    "1f07",
+    "1f08",
+    "1f82",
+    "1f91",
+    "1f95",
+    "1f99",
+    "1e04",
+    "1e07",
+    "1e81",
+    "1e82",
+    "1e84",
+    "1e87",
+    "1e89",
+    "2182",
+    "2184",
+    "2187",
+    "21c4",
+    "2191",
+    "2204",
+    "2206",
+    "2208",
+    "2216",
+    "2484",
+    "2486",
+    "2487",
+    "2488",
+    "2489",
+    "24b0",
+    "2503",
+    "2504",
+    "2507",
+    "2520",
+    "2560",
+    "2684",
+    "2702",
+    "2704",
+    "2705",
+    "2782",
+    "2783",
+    "2786",
+    "2788",
+    "27a0",
+    "27e0",
+    "2803",
+    "2805",
+    "2882",
+    "2860",
+    "28e0",
+    "2b85",
+    "2b87",
+    "2c02",
+    "2c05",
+    "2d04",
+    "2d05",
+    "2f04"
+   ],
+   "name": "NVIDIA Turing / Ampere / Ada / Blackwell (GTX 16xx, RTX 20/30/40/50)",
+   "support": "unsupported",
+   "minMacos": null,
+   "maxMacos": null,
+   "partial": true,
+   "notes": "No macOS driver ever existed. Desktop: needs an AMD dGPU instead (or iGPU on Comet Lake and older). Laptop (Optimus): disable dGPU via SSDT/-wegnoegpu; iGPU drives display.",
+   "confidence": "high"
+  }
+ ],
+ "wifi": [
+  {
+   "vendor": "8086",
+   "devices": [
+    "2723"
+   ],
+   "name": "Intel Wi-Fi 6 AX200 / Killer AX1650x",
+   "support": "airportitlwm",
+   "kexts": [
+    "AirportItlwm",
+    "itlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta.",
+   "bt": "8087:0029"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "02f0",
+    "06f0",
+    "a0f0",
+    "34f0",
+    "4df0",
+    "43f0",
+    "3df0"
+   ],
+   "name": "Intel Wi-Fi 6 AX201 / Killer AX1650i/s (CNVi)",
+   "support": "airportitlwm",
+   "kexts": [
+    "AirportItlwm",
+    "itlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta.",
+   "bt": "8087:0026"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "2725"
+   ],
+   "name": "Intel Wi-Fi 6E AX210 / AX411 / Killer AX1675x",
+   "support": "airportitlwm",
+   "kexts": [
+    "AirportItlwm",
+    "itlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta.",
+   "bt": "8087:0032"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "51f0",
+    "51f1",
+    "54f0",
+    "7a70",
+    "7af0",
+    "7e40",
+    "7f70",
+    "a840",
+    "2729"
+   ],
+   "name": "Intel Wi-Fi 6E AX211 / AX101 / AX203 (CNVi) / Killer AX1675i/s",
+   "support": "airportitlwm",
+   "kexts": [
+    "AirportItlwm",
+    "itlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta. CNVi AX211 only on Alder Lake+ boards (hybrid CPU platforms).",
+   "bt": "8087:0033",
+   "partial": true,
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "2526",
+    "9df0",
+    "31dc",
+    "30dc",
+    "a370",
+    "271c",
+    "271b"
+   ],
+   "name": "Intel Wireless-AC 9260 / 9560 / 9461 / 9462",
+   "support": "airportitlwm",
+   "kexts": [
+    "AirportItlwm",
+    "itlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta.",
+   "bt": "8087:0025 / 8087:0aaa",
+   "partial": true
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "24f3",
+    "24f4",
+    "24fd"
+   ],
+   "name": "Intel Wireless-AC 8260 / 8265 / 8275",
+   "support": "airportitlwm",
+   "kexts": [
+    "AirportItlwm",
+    "itlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta.",
+   "bt": "8087:0a2b"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "08b1",
+    "08b2",
+    "08b3",
+    "08b4",
+    "095a",
+    "095b",
+    "3165",
+    "3166",
+    "24fb"
+   ],
+   "name": "Intel Wireless-AC 7260 / 7265 / 3160 / 3165 / 3168",
+   "support": "airportitlwm",
+   "kexts": [
+    "AirportItlwm",
+    "itlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta.",
+   "bt": "8087:07dc / 8087:0a2a"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "0082",
+    "0085",
+    "0089",
+    "008a",
+    "008b",
+    "0090",
+    "0091",
+    "0885",
+    "0886",
+    "0887",
+    "0888",
+    "0890",
+    "0891",
+    "0892",
+    "0893",
+    "0894",
+    "0895",
+    "0896",
+    "0897",
+    "088e",
+    "088f",
+    "0084",
+    "0083",
+    "4232",
+    "4235",
+    "4236",
+    "4237",
+    "4238",
+    "4239",
+    "422b",
+    "422c",
+    "4229",
+    "422d",
+    "0087"
+   ],
+   "name": "Intel Centrino/Wireless-N 1000-6300 (iwn: 4965, 5100, 5300, 6005, 6200, 6205, 6235, 6300, 1030, 2200, 2230, 100/105/130/135)",
+   "support": "itlwm",
+   "kexts": [
+    "itlwm",
+    "AirportItlwm"
+   ],
+   "maxMacos": 26,
+   "notes": "Supported by itlwm's iwn driver (802.11n, lower performance). AirportItlwm is built per macOS (assets: BigSur, Monterey, Ventura, Sonoma14.0, Sonoma14.4 in v2.3.0 stable). For Sequoia 15 / Tahoe 26 no stable AirportItlwm exists: use itlwm.kext + HeliPort app (OpenIntelWireless/HeliPort). Tahoe: itlwm+HeliPort works; Intel BT needs -ibtcompatbeta.",
+   "partial": true,
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "272b",
+    "e440"
+   ],
+   "name": "Intel Wi-Fi 7 BE200 / BE201 / BE202",
+   "support": "unsupported",
+   "kexts": [],
+   "maxMacos": null,
+   "notes": "Wi-Fi 7 Intel cards are not supported by itlwm (as of 2026 stable). Replace with AX210 or Fenvi BCM94360.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "14e4",
+   "devices": [
+    "43a0",
+    "43ba",
+    "43a3"
+   ],
+   "name": "Broadcom BCM94360CD/CS2 (Fenvi T919/HB1200), BCM943602, BCM4350 (DW1820A)",
+   "support": "oclp",
+   "kexts": [
+    "AirportBrcmFixup (Ventura-)",
+    "AppleBCMWLANCompanion (Sequoia/Tahoe)"
+   ],
+   "maxMacos": 26,
+   "notes": "Fully native Big Sur-Ventura (BCM94360 is the Apple card, AirDrop/Handoff). Sonoma+ removed IO80211FamilyLegacy: needs OCLP 'Modern Wireless' root patch (lowers SIP, breaks OTA delta), OR AppleBCMWLANCompanion (0xFireWolf) for Sequoia/Tahoe without root patches - experimental, requires VT-d (Intel CPUs only). BCM4350 (DW1820A) needs pci-aspm-default=0 property. Bluetooth native (Fenvi 05ac:828d).",
+   "nativeMaxMacos": 13,
+   "confidence": "medium"
+  },
+  {
+   "vendor": "14e4",
+   "devices": [
+    "43b1",
+    "43b2"
+   ],
+   "name": "Broadcom BCM4352 / BCM94352Z (DW1560)",
+   "support": "oclp",
+   "kexts": [
+    "AirportBrcmFixup",
+    "BrcmPatchRAM3",
+    "BrcmFirmwareData",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26,
+   "notes": "Big Sur-Ventura with AirportBrcmFixup. Sonoma+ only with OCLP root patch or AppleBCMWLANCompanion (Intel+VT-d). BT via BrcmPatchRAM3 + BlueToolFixup.",
+   "nativeMaxMacos": 13,
+   "confidence": "medium"
+  },
+  {
+   "vendor": "14e4",
+   "devices": [
+    "4331",
+    "4353",
+    "432b",
+    "432d",
+    "4357",
+    "4358",
+    "4359"
+   ],
+   "name": "Broadcom legacy BCM4331 / BCM43224 / BCM4322 / BCM43225 / BCM43228",
+   "support": "oclp",
+   "kexts": [],
+   "maxMacos": 11,
+   "notes": "Dropped in Monterey (legacy wireless) -> OCLP root patch only. BCM43225/43228 never supported natively.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "14e4",
+   "devices": [
+    "43dc",
+    "4464",
+    "441f",
+    "4433",
+    "4425",
+    "43ec",
+    "440d",
+    "4415",
+    "449d"
+   ],
+   "name": "Broadcom BCM4355/4356/4357/4359/4364/4377/4378 (newer Apple/OEM)",
+   "support": "unsupported",
+   "kexts": [],
+   "maxMacos": null,
+   "notes": "Non-Apple OEM boards of these chips are generally unsupported; AppleBCMWLANCompanion lists some (BCM4350/4356/4359?) - verify upstream.",
+   "partial": true,
+   "confidence": "low"
+  },
+  {
+   "vendor": "168c",
+   "devices": [
+    "002a",
+    "002b",
+    "002e",
+    "0030",
+    "0032",
+    "0034",
+    "0036"
+   ],
+   "name": "Atheros AR928x/AR938x/AR946x/AR9565",
+   "support": "oclp",
+   "kexts": [],
+   "maxMacos": 11,
+   "notes": "AR928x/AR9380 had native AirPortAtheros40 up to High Sierra; Mojave-Big Sur via injected kext; Monterey+ unsupported except OCLP legacy patches (low). Replace card.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "168c",
+   "devices": [
+    "003e",
+    "0042",
+    "0041",
+    "003c",
+    "0046",
+    "0050"
+   ],
+   "name": "Qualcomm Atheros QCA6174 / QCA9377 / QCA61x4 / QCA9984 (ath10k)",
+   "support": "unsupported",
+   "kexts": [],
+   "maxMacos": null,
+   "notes": "No macOS driver. Replace card (Intel AX200/AX210 or Fenvi BCM94360)."
+  },
+  {
+   "vendor": "17cb",
+   "devices": [
+    "1101",
+    "1103",
+    "1104",
+    "1107"
+   ],
+   "name": "Qualcomm FastConnect WCN685x/WCN785x (QCNFA765, NCM865)",
+   "support": "unsupported",
+   "kexts": [],
+   "maxMacos": null,
+   "notes": "No macOS driver."
+  },
+  {
+   "vendor": "10ec",
+   "devices": [
+    "b822",
+    "c822",
+    "c821",
+    "d723",
+    "b723",
+    "8852",
+    "b852",
+    "c852",
+    "8179",
+    "8176",
+    "818b",
+    "b821",
+    "c82f",
+    "d822"
+   ],
+   "name": "Realtek RTL8821CE/8822BE/8822CE/8723DE/8852AE/8852BE/8852CE (PCIe)",
+   "support": "unsupported",
+   "kexts": [],
+   "maxMacos": null,
+   "notes": "Realtek PCIe Wi-Fi has no macOS driver. Replace card or use USB adapter with chris1111 driver (Big Sur-Sonoma partial, low).",
+   "partial": true
+  },
+  {
+   "vendor": "14c3",
+   "devices": [
+    "7961",
+    "0616",
+    "0608",
+    "7922",
+    "7925",
+    "0717"
+   ],
+   "name": "MediaTek MT7921 / MT7922 / MT7925 (AMD RZ608/RZ616/RZ717)",
+   "support": "unsupported",
+   "kexts": [],
+   "maxMacos": null,
+   "notes": "No macOS driver. Common in AMD laptops: replace card."
+  }
+ ],
+ "ethernet": [
+  {
+   "vendor": "8086",
+   "devices": [
+    "1502",
+    "1503",
+    "153a",
+    "153b",
+    "155a",
+    "1559",
+    "15a0",
+    "15a1",
+    "15a2",
+    "15a3",
+    "156f",
+    "1570",
+    "15b7",
+    "15b8",
+    "15b9",
+    "15bb",
+    "15bc",
+    "15bd",
+    "15be",
+    "15d6",
+    "15d7",
+    "15d8",
+    "15e3",
+    "0d4c",
+    "0d4d",
+    "0d4e",
+    "0d4f",
+    "0d53",
+    "0d55",
+    "15f9",
+    "15fa",
+    "15fb",
+    "15fc",
+    "10ea",
+    "10eb",
+    "10ef",
+    "10f0"
+   ],
+   "name": "Intel 82578/82579/I217/I218/I219-LM/V",
+   "kext": "IntelMausi",
+   "repo": "acidanthera/IntelMausi",
+   "partial": true,
+   "notes": "Covers Sandy Bridge to Comet/Ice/Tiger Lake PCH LAN. Newer I219 (Alder/Raptor 1a1c-1a1f, 0dc5-0dc8, Meteor/Arrow 550a-550f, 57a0/57b?) require IntelMausi >= 1.0.8 or may be unsupported - verify.",
+   "newerDevices": [
+    "1a1c",
+    "1a1d",
+    "1a1e",
+    "1a1f",
+    "0dc5",
+    "0dc6",
+    "0dc7",
+    "0dc8",
+    "550a",
+    "550b",
+    "550c",
+    "550d",
+    "550e",
+    "550f",
+    "57a0",
+    "57a1"
+   ],
+   "newerDevicesConfidence": "low",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "15f2",
+    "15f3",
+    "3100",
+    "3101",
+    "0d9f",
+    "125b",
+    "125c",
+    "125d",
+    "5502",
+    "5503"
+   ],
+   "name": "Intel I225-LM/V, I226-LM/V (2.5GbE)",
+   "kext": "AppleIGC",
+   "repo": "SongXiaoXi/AppleIGC",
+   "notes": "AppleIGC (third-party) supports I225/I226; add boot-arg e1000=0 on Monterey 12.3+ to stop Apple's driver from claiming it. Alternative for I225-V (15f3): native AppleEthernetE1000 (DriverKit) with DeviceProperties device-id F2150000 (Big Sur needs DK patch; Monterey 12.0-12.2 native). I226 has no native path.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "1533",
+    "1536",
+    "1537",
+    "1538",
+    "157b",
+    "157c"
+   ],
+   "name": "Intel I210",
+   "kext": "native",
+   "repo": "",
+   "notes": "Native via AppleIntelI210Ethernet (Big Sur+). Low confidence on all SKUs.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "1539"
+   ],
+   "name": "Intel I211-AT",
+   "kext": "AppleIGB",
+   "repo": "donatengit/AppleIGB",
+   "notes": "SmallTreeIntel82576 (khronokernel) works up to Monterey; AppleIGB for Ventura+. Repo names low confidence.",
+   "altKext": "SmallTreeIntel82576 (khronokernel/SmallTree-I211-AT-patch)",
+   "confidence": "low"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "10d3",
+    "10f6",
+    "150c"
+   ],
+   "name": "Intel 82574L",
+   "kext": "native",
+   "repo": "",
+   "notes": "Native AppleIntel8254XEthernet / Intel82574L.kext.",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8086",
+   "devices": [
+    "10fb",
+    "1528",
+    "1563",
+    "15ad",
+    "15ab",
+    "1572",
+    "1583",
+    "1584",
+    "37d2"
+   ],
+   "name": "Intel 10GbE X520/X540/X550/X710 family",
+   "kext": "IntelLucy",
+   "repo": "Mieze/IntelLucy",
+   "partial": true,
+   "notes": "IntelLucy (Mieze) for X500-series 10GbE; X710/XL710 coverage unverified.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "10ec",
+   "devices": [
+    "8168",
+    "8161",
+    "8167",
+    "8169",
+    "2502"
+   ],
+   "name": "Realtek RTL8111/8168/8411 Gigabit",
+   "kext": "RealtekRTL8111",
+   "repo": "Mieze/RTL8111_driver_for_OS_X",
+   "notes": "Most common desktop/laptop GbE. v3.0.0 supports recent macOS. Killer E2500/E2600 on Realtek silicon may show as 10ec:2502/2600 (verify).",
+   "confidence": "high"
+  },
+  {
+   "vendor": "10ec",
+   "devices": [
+    "8125",
+    "3000",
+    "2600"
+   ],
+   "name": "Realtek RTL8125/8125B/8125D 2.5GbE (incl. Killer E3000/E3100)",
+   "kext": "LucyRTL8125Ethernet",
+   "repo": "Mieze/LucyRTL8125Ethernet",
+   "notes": "Killer E3000/E3100 (10ec:3000) are RTL8125 variants; Killer E2600 (10ec:2600) reported as RTL8125-based (low).",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "10ec",
+   "devices": [
+    "8126"
+   ],
+   "name": "Realtek RTL8126 5GbE",
+   "kext": "LucyRTL8126Ethernet",
+   "repo": "Mieze/LucyRTL8126Ethernet",
+   "notes": "Experimental/may not exist upstream - verify.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "10ec",
+   "devices": [
+    "8136"
+   ],
+   "name": "Realtek RTL8100/8101E/8102E/8103E/8105E/8106E/8107E Fast Ethernet",
+   "kext": "RealtekRTL8100",
+   "repo": "Mieze/RealtekRTL8100",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "1969",
+   "devices": [
+    "1091",
+    "10a1",
+    "1090",
+    "10a0",
+    "e091",
+    "e0a1",
+    "e0b1"
+   ],
+   "name": "Qualcomm Atheros AR8161/AR8162/AR8171/AR8172, Killer E2200/E2400/E2500",
+   "kext": "AtherosE2200Ethernet",
+   "repo": "Mieze/AtherosE2200Ethernet",
+   "confidence": "high"
+  },
+  {
+   "vendor": "1969",
+   "devices": [
+    "1062",
+    "1063",
+    "1073",
+    "1083",
+    "2060",
+    "2062"
+   ],
+   "name": "Atheros AR8131/AR8132/AR8151/AR8152 (L1c/L2c)",
+   "kext": "AtherosL1cEthernet",
+   "repo": "",
+   "notes": "Legacy third-party kext (Shailua); may not load on recent macOS.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "14e4",
+   "devices": [
+    "1682",
+    "1684",
+    "1686",
+    "16b4",
+    "16a3",
+    "1691",
+    "16b0",
+    "16b1",
+    "16b2",
+    "16b3"
+   ],
+   "name": "Broadcom BCM57762/57764/57766 and BCM5776x NetXtreme",
+   "kext": "native",
+   "repo": "",
+   "notes": "BCM57762/57766 native (AppleBCM5701Ethernet, used in real Macs). Others (BCM57765/57785/57786) need device-id spoof or CatalinaBCM5701Ethernet patch.",
+   "partial": true,
+   "confidence": "medium"
+  },
+  {
+   "vendor": "1d6a",
+   "devices": [
+    "07b1",
+    "d107",
+    "87b1",
+    "00b1",
+    "94c0",
+    "04c0",
+    "14c0",
+    "12c0"
+   ],
+   "name": "Aquantia/Marvell AQC107/AQC108/AQC113 10GbE",
+   "kext": "native",
+   "repo": "",
+   "notes": "AQC107 native (AppleEthernetAquantiaAqtion) - Catalina+ needs Kernel->Quirks->ForceAquantiaEthernet=true on non-Apple boards. AQC113 (04c0/94c0/14c0) native in Sonoma 14+? (low).",
+   "confidence": "medium"
+  },
+  {
+   "vendor": "11ab",
+   "devices": [
+    "4364",
+    "4362",
+    "4354",
+    "4357"
+   ],
+   "name": "Marvell Yukon 88E8056/88E8053/8040",
+   "kext": "native",
+   "repo": "",
+   "notes": "AppleYukon2 legacy; may be gone in recent macOS.",
+   "confidence": "low"
+  }
+ ],
+ "bluetooth": [
+  {
+   "vendor": "8087",
+   "products": [
+    "0029"
+   ],
+   "name": "Intel AX200",
+   "kexts": [
+    "IntelBluetoothFirmware",
+    "IntelBTPatcher",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26
+  },
+  {
+   "vendor": "8087",
+   "products": [
+    "0026"
+   ],
+   "name": "Intel AX201",
+   "kexts": [
+    "IntelBluetoothFirmware",
+    "IntelBTPatcher",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26
+  },
+  {
+   "vendor": "8087",
+   "products": [
+    "0032"
+   ],
+   "name": "Intel AX210/AX411",
+   "kexts": [
+    "IntelBluetoothFirmware",
+    "IntelBTPatcher",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26
+  },
+  {
+   "vendor": "8087",
+   "products": [
+    "0033"
+   ],
+   "name": "Intel AX211/AX101 (CNVi)",
+   "kexts": [
+    "IntelBluetoothFirmware",
+    "IntelBTPatcher",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26,
+   "confidence": "medium"
+  },
+  {
+   "vendor": "8087",
+   "products": [
+    "0025",
+    "0aaa"
+   ],
+   "name": "Intel 9260/9560/9462",
+   "kexts": [
+    "IntelBluetoothFirmware",
+    "IntelBTPatcher",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26
+  },
+  {
+   "vendor": "8087",
+   "products": [
+    "0a2b"
+   ],
+   "name": "Intel 8260/8265/8275",
+   "kexts": [
+    "IntelBluetoothFirmware",
+    "IntelBTPatcher",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26
+  },
+  {
+   "vendor": "8087",
+   "products": [
+    "07dc",
+    "0a2a"
+   ],
+   "name": "Intel 7260/7265/3160/3165/3168",
+   "kexts": [
+    "IntelBluetoothFirmware",
+    "IntelBTPatcher",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26
+  },
+  {
+   "vendor": "8087",
+   "products": [
+    "0036",
+    "0037"
+   ],
+   "name": "Intel BE200/BE201 (Wi-Fi 7 BT)",
+   "kexts": [],
+   "support": "unsupported",
+   "maxMacos": null,
+   "confidence": "low"
+  },
+  {
+   "vendor": "05ac",
+   "products": [
+    "828d",
+    "8290",
+    "8294"
+   ],
+   "name": "Apple Broadcom (Fenvi BCM94360/BCM943602)",
+   "kexts": [],
+   "support": "native",
+   "maxMacos": 26,
+   "notes": "Native Bluetooth (Handoff/AirDrop BT side)."
+  },
+  {
+   "vendor": "0a5c",
+   "products": [
+    "21e6",
+    "216f",
+    "21de",
+    "21e8",
+    "21f1",
+    "21f3",
+    "21f4",
+    "21fb",
+    "21fd",
+    "6410",
+    "6412",
+    "640b",
+    "22be",
+    "828d"
+   ],
+   "name": "Broadcom BCM20702/BCM20703/BCM4350 (DW1560, DW1820A, BCM94352Z)",
+   "kexts": [
+    "BrcmPatchRAM3",
+    "BrcmFirmwareData",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26,
+   "partial": true,
+   "notes": "BlueToolFixup required on Monterey+; BrcmBluetoothInjector only for Big Sur and older. Some cards use OEM vendor IDs (0489, 13d3, 04ca, 105b, 0930)."
+  },
+  {
+   "vendor": "0489",
+   "products": [
+    "e032",
+    "e042",
+    "e046",
+    "e07a",
+    "e0a1"
+   ],
+   "name": "Broadcom via Foxconn/Azurewave OEM IDs",
+   "kexts": [
+    "BrcmPatchRAM3",
+    "BrcmFirmwareData",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26,
+   "partial": true,
+   "confidence": "low"
+  },
+  {
+   "vendor": "13d3",
+   "products": [
+    "3404",
+    "3411",
+    "3413",
+    "3414",
+    "3431",
+    "3488"
+   ],
+   "name": "Broadcom via Azurewave OEM IDs (e.g. DW1560/BCM94352Z)",
+   "kexts": [
+    "BrcmPatchRAM3",
+    "BrcmFirmwareData",
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26,
+   "partial": true,
+   "confidence": "low"
+  },
+  {
+   "vendor": "0a12",
+   "products": [
+    "0001"
+   ],
+   "name": "CSR8510 USB dongle",
+   "kexts": [
+    "BlueToolFixup"
+   ],
+   "maxMacos": 26,
+   "notes": "Works on Monterey+ with BlueToolFixup; unreliable on recent releases.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "0bda",
+   "products": [
+    "8771",
+    "b00c",
+    "c123",
+    "b85b",
+    "8852",
+    "c822",
+    "b009",
+    "4853",
+    "2852"
+   ],
+   "name": "Realtek RTL8761B/8822/8852 Bluetooth",
+   "kexts": [
+    "BlueToolFixup"
+   ],
+   "support": "partial",
+   "maxMacos": 26,
+   "notes": "RTL8761B USB dongles (0bda:8771) often work with BlueToolFixup alone on Monterey+. Laptop combo Realtek BT (8822/8852) mostly unsupported; third-party RealtekBluetoothFirmware status unknown.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "0cf3",
+   "products": [
+    "3004",
+    "e300",
+    "e500",
+    "3005"
+   ],
+   "name": "Qualcomm Atheros BT (QCA9377/QCA6174/AR3012)",
+   "kexts": [],
+   "support": "unsupported",
+   "maxMacos": null,
+   "notes": "Some AR3012 (0cf3:3004) work via Ath3kBT on old macOS only.",
+   "confidence": "low"
+  },
+  {
+   "vendor": "0e8d",
+   "products": [
+    "0608",
+    "0616",
+    "7961",
+    "0717"
+   ],
+   "name": "MediaTek BT (MT7921/7922/7925)",
+   "kexts": [],
+   "support": "unsupported",
+   "maxMacos": null
+  }
+ ],
+ "audioCodecs": [
+  {
+   "codec": "ALC1220",
+   "vendor": "10ec",
+   "codecId": "1220",
+   "layouts": [
+    1,
+    2,
+    3,
+    5,
+    7,
+    11,
+    13,
+    15,
+    16,
+    21,
+    27,
+    28,
+    29,
+    30,
+    34,
+    35,
+    99,
+    100
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "Most Z370/Z390/Z490/X570/B550 boards; try 1, 7, 11. ALC S1220A uses same codec id."
+  },
+  {
+   "codec": "ALC1150",
+   "vendor": "10ec",
+   "codecId": "0900",
+   "layouts": [
+    1,
+    2,
+    3,
+    5,
+    7,
+    8,
+    11,
+    99
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "Z97/Z170-era boards."
+  },
+  {
+   "codec": "ALC897",
+   "vendor": "10ec",
+   "codecId": "0897",
+   "layouts": [
+    11,
+    12,
+    13,
+    21,
+    23,
+    66,
+    69,
+    77,
+    98,
+    99
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "B460/B560/B660/H610 boards; also reported as ALC897/ALC887-VD."
+  },
+  {
+   "codec": "ALC892",
+   "vendor": "10ec",
+   "codecId": "0892",
+   "layouts": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    12,
+    15,
+    16,
+    17,
+    18,
+    20,
+    22,
+    23,
+    28,
+    31,
+    32,
+    90,
+    92,
+    97,
+    98,
+    99,
+    100
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC887",
+   "vendor": "10ec",
+   "codecId": "0887",
+   "layouts": [
+    1,
+    2,
+    3,
+    5,
+    7,
+    11,
+    12,
+    13,
+    17,
+    18,
+    20,
+    33,
+    40,
+    50,
+    52,
+    53,
+    87,
+    99
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC888",
+   "vendor": "10ec",
+   "codecId": "0888",
+   "layouts": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    11,
+    27,
+    28,
+    29
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC889",
+   "vendor": "10ec",
+   "codecId": "0889",
+   "layouts": [
+    1,
+    2,
+    3,
+    11,
+    12
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC891",
+   "vendor": "10ec",
+   "codecId": "0867",
+   "layouts": [
+    11,
+    13
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "confidence": "low"
+  },
+  {
+   "codec": "ALC662",
+   "vendor": "10ec",
+   "codecId": "0662",
+   "layouts": [
+    5,
+    7,
+    11,
+    12,
+    13,
+    15,
+    16,
+    17,
+    38,
+    39,
+    41,
+    65,
+    66
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC255",
+   "vendor": "10ec",
+   "codecId": "0255",
+   "layouts": [
+    3,
+    11,
+    13,
+    15,
+    17,
+    18,
+    21,
+    27,
+    28,
+    29,
+    30,
+    31,
+    37,
+    56,
+    57,
+    66,
+    68,
+    71,
+    86,
+    95,
+    99,
+    100,
+    255
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "Also ALC3234 (Dell)."
+  },
+  {
+   "codec": "ALC256",
+   "vendor": "10ec",
+   "codecId": "0256",
+   "layouts": [
+    5,
+    11,
+    13,
+    14,
+    20,
+    21,
+    28,
+    56,
+    57,
+    66,
+    67,
+    68,
+    69,
+    70,
+    76,
+    88,
+    95,
+    97,
+    99
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "Also ALC3246 (Dell)."
+  },
+  {
+   "codec": "ALC257",
+   "vendor": "10ec",
+   "codecId": "0257",
+   "layouts": [
+    11,
+    18,
+    86,
+    99,
+    100,
+    101
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC236",
+   "vendor": "10ec",
+   "codecId": "0236",
+   "layouts": [
+    3,
+    11,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    23,
+    54,
+    68,
+    99
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "Also ALC3204."
+  },
+  {
+   "codec": "ALC230",
+   "vendor": "10ec",
+   "codecId": "0236",
+   "layouts": [
+    13,
+    20
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "Reported with ALC236 codec id (low).",
+   "confidence": "low"
+  },
+  {
+   "codec": "ALC233",
+   "vendor": "10ec",
+   "codecId": "0233",
+   "layouts": [
+    3,
+    4,
+    5,
+    13,
+    21,
+    27,
+    28,
+    29,
+    32,
+    33
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC235",
+   "vendor": "10ec",
+   "codecId": "0235",
+   "layouts": [
+    3,
+    8,
+    11,
+    12,
+    14,
+    15,
+    16,
+    21,
+    22,
+    28,
+    29,
+    33,
+    35,
+    36,
+    37
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC269",
+   "vendor": "10ec",
+   "codecId": "0269",
+   "layouts": [
+    1,
+    3,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    25,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    35,
+    40,
+    44,
+    45,
+    47,
+    55,
+    58,
+    66,
+    76,
+    88,
+    91,
+    93,
+    99,
+    100,
+    111,
+    127,
+    128,
+    138,
+    188
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "partial": true
+  },
+  {
+   "codec": "ALC274",
+   "vendor": "10ec",
+   "codecId": "0274",
+   "layouts": [
+    21,
+    35,
+    39
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC283",
+   "vendor": "10ec",
+   "codecId": "0283",
+   "layouts": [
+    1,
+    3,
+    11,
+    44,
+    66
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC285",
+   "vendor": "10ec",
+   "codecId": "0285",
+   "layouts": [
+    11,
+    21,
+    31,
+    52,
+    61,
+    66,
+    71,
+    88
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC287",
+   "vendor": "10ec",
+   "codecId": "0287",
+   "layouts": [
+    11,
+    13,
+    21,
+    22,
+    23
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC288",
+   "vendor": "10ec",
+   "codecId": "0288",
+   "layouts": [
+    3,
+    13,
+    23
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC289",
+   "vendor": "10ec",
+   "codecId": "0289",
+   "layouts": [
+    11,
+    12,
+    13,
+    23,
+    87,
+    93,
+    99
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC290",
+   "vendor": "10ec",
+   "codecId": "0290",
+   "layouts": [
+    3,
+    10,
+    15,
+    28
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC292",
+   "vendor": "10ec",
+   "codecId": "0292",
+   "layouts": [
+    12,
+    15,
+    18,
+    28,
+    32
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC293",
+   "vendor": "10ec",
+   "codecId": "0293",
+   "layouts": [
+    11,
+    28,
+    29,
+    30,
+    31
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC294",
+   "vendor": "10ec",
+   "codecId": "0294",
+   "layouts": [
+    11,
+    12,
+    13,
+    21,
+    22,
+    28,
+    44,
+    66
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC295",
+   "vendor": "10ec",
+   "codecId": "0295",
+   "layouts": [
+    1,
+    3,
+    13,
+    14,
+    15,
+    21,
+    22,
+    23,
+    24,
+    28,
+    77
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "Also ALC3254."
+  },
+  {
+   "codec": "ALC298",
+   "vendor": "10ec",
+   "codecId": "0298",
+   "layouts": [
+    3,
+    11,
+    13,
+    21,
+    22,
+    28,
+    29,
+    30,
+    32,
+    47,
+    66,
+    72,
+    94,
+    99
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "ALC245",
+   "vendor": "10ec",
+   "codecId": "0245",
+   "layouts": [
+    11,
+    12,
+    13
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "confidence": "low"
+  },
+  {
+   "codec": "ALC4080/ALC4082 (USB)",
+   "vendor": "0b05",
+   "codecId": "1a52",
+   "layouts": [],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "notes": "USB-attached codec on Z590/Z690/X670 boards: not an HDA codec, AppleALC does not apply. Works partially as USB Audio Class device (output via USB audio). Same on Tahoe.",
+   "bus": "usb",
+   "confidence": "low"
+  },
+  {
+   "codec": "CX20751/CX20752",
+   "vendor": "14f1",
+   "codecId": "510f",
+   "layouts": [
+    3,
+    21,
+    28
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "CX20753/CX20754",
+   "vendor": "14f1",
+   "codecId": "50f4",
+   "layouts": [
+    3
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch."
+  },
+  {
+   "codec": "CX20756",
+   "vendor": "14f1",
+   "codecId": "5111",
+   "layouts": [
+    3,
+    13
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "confidence": "low"
+  },
+  {
+   "codec": "CX8050",
+   "vendor": "14f1",
+   "codecId": "1f86",
+   "layouts": [
+    3,
+    15,
+    21
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "confidence": "low"
+  },
+  {
+   "codec": "IDT 92HD95/92HD91/92HD87",
+   "vendor": "111d",
+   "codecId": "76e0",
+   "layouts": [
+    3,
+    12,
+    13,
+    28
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "partial": true,
+   "confidence": "low"
+  },
+  {
+   "codec": "VIA VT2021",
+   "vendor": "1106",
+   "codecId": "0441",
+   "layouts": [
+    5,
+    7,
+    9,
+    13
+   ],
+   "tahoeNote": "AppleHDA removed in macOS 26: AppleALC/layout-id ineffective; analog audio only via VoodooHDA (csr-active-config 03000000) or AppleHDA root patch.",
+   "confidence": "low"
+  }
+ ],
+ "audioCodecsNote": "Layout lists recalled from AppleALC's Supported codecs page; verify against acidanthera/AppleALC wiki and try layouts in order (alcid=X boot-arg for testing, then DeviceProperties PciRoot(0x0)/Pci(0x1f,0x3) layout-id; older chipsets use Pci(0x1b,0x0)). Codec id = lower 16 bits of /proc/asound/card*/codec#* 'Vendor Id'. Intel HDMI codec (8086:xxxx) handled by WhateverGreen. On macOS 26 Tahoe AppleALC no longer provides analog audio.",
+ "kexts": {
+  "Lilu": {
+   "repo": "acidanthera/Lilu",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "Lilu.kext"
+   ],
+   "always": true,
+   "order": 1,
+   "notes": "Must load first; dependency of most kexts."
+  },
+  "VirtualSMC": {
+   "repo": "acidanthera/VirtualSMC",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "VirtualSMC.kext"
+   ],
+   "always": true,
+   "order": 2,
+   "subBundles": {
+    "SMCProcessor.kext": "Intel CPU temperature (Intel only)",
+    "SMCSuperIO.kext": "desktop fan speeds (Intel/AMD desktop)",
+    "SMCBatteryManager.kext": "laptop battery (needs ECEnabler/ACPI patches on some)",
+    "SMCLightSensor.kext": "laptop ambient light sensor (only if ACPI ALS exists)",
+    "SMCDellSensors.kext": "Dell laptops fan/sensor"
+   },
+   "zipPath": "Kexts/",
+   "notes": "Zip contains Kexts/*.kext and Drivers/VirtualSmc.efi (legacy, not needed)."
+  },
+  "WhateverGreen": {
+   "repo": "acidanthera/WhateverGreen",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "WhateverGreen.kext"
+   ],
+   "condition": "any GPU (Intel iGPU/AMD); on macOS 26 remove if AMD connector-patching panic occurs",
+   "always": true
+  },
+  "AppleALC": {
+   "repo": "acidanthera/AppleALC",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "AppleALC.kext"
+   ],
+   "condition": "HDA codec present and target macOS <= 15",
+   "maxMacos": 15,
+   "notes": "Ineffective on Tahoe (no AppleHDA). Use VoodooHDA there."
+  },
+  "VoodooHDA": {
+   "repo": "",
+   "asset": "",
+   "bundles": [
+    "VoodooHDA.kext",
+    "VoodooHDA.prefPane"
+   ],
+   "condition": "analog audio on macOS 26",
+   "minMacos": 26,
+   "install": "/Library/Extensions (not OpenCore), csr-active-config 03000000",
+   "downloadUrl": "https://sourceforge.net/projects/voodoohda/",
+   "confidence": "low",
+   "notes": "Per Dortania Tahoe page. Not injected via OpenCore; copy to /Library/Extensions and allow in Security settings."
+  },
+  "NVMeFix": {
+   "repo": "acidanthera/NVMeFix",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "NVMeFix.kext"
+   ],
+   "condition": "non-Apple NVMe SSD present (power management, APST)"
+  },
+  "RestrictEvents": {
+   "repo": "acidanthera/RestrictEvents",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "RestrictEvents.kext"
+   ],
+   "condition": "MacPro7,1 SMBIOS (memory/PCI warnings), OTA updates on 14.4+ with revpatch=sbvmm, AMD CPU name",
+   "recommended": true
+  },
+  "ECEnabler": {
+   "repo": "1Revenger1/ECEnabler",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "ECEnabler.kext"
+   ],
+   "condition": "laptop battery status (EC fields >8 bit)",
+   "notes": "Repository reports as moved; GitHub API redirects (follow 301)."
+  },
+  "BrightnessKeys": {
+   "repo": "acidanthera/BrightnessKeys",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "BrightnessKeys.kext"
+   ],
+   "condition": "laptop"
+  },
+  "VoodooPS2Controller": {
+   "repo": "acidanthera/VoodooPS2",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "VoodooPS2Controller.kext"
+   ],
+   "condition": "laptop PS/2 keyboard/trackpad (or desktop PS/2)",
+   "notes": "Contains plugins VoodooPS2Keyboard, VoodooPS2Mouse, VoodooPS2Trackpad, VoodooInput. When used with VoodooI2C, VoodooInput from VoodooPS2 must be the one loaded (or remove duplicate)."
+  },
+  "VoodooI2C": {
+   "repo": "VoodooI2C/VoodooI2C",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "VoodooI2C.kext",
+    "VoodooI2CHID.kext"
+   ],
+   "condition": "laptop I2C HID trackpad/touchscreen (ACPI PNP0C50, Intel LPSS I2C)",
+   "optionalBundles": [
+    "VoodooI2CSynaptics.kext",
+    "VoodooI2CELAN.kext",
+    "VoodooI2CFTE.kext",
+    "VoodooI2CAtmelMXT.kext"
+   ],
+   "notes": "Needs GPIO pinning (SSDT-GPI0/XOSI). AMD I2C controllers poorly supported."
+  },
+  "USBToolBox": {
+   "repo": "USBToolBox/kext",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "USBToolBox.kext"
+   ],
+   "always": true,
+   "notes": "Pair with a UTBMap.kext generated by the USBToolBox tool (Windows) or with UTBDefault for initial install. 15-port limit per controller; XhciPortLimit no longer works since 11.3."
+  },
+  "UTBDefault": {
+   "repo": "USBToolBox/kext",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "UTBDefault.kext"
+   ],
+   "condition": "initial install before mapping",
+   "notes": "Asset location low confidence (may be inside the USBToolBox zip or a separate release asset).",
+   "confidence": "low"
+  },
+  "IntelMausi": {
+   "repo": "acidanthera/IntelMausi",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "IntelMausi.kext"
+   ],
+   "condition": "ethernet:IntelMausi"
+  },
+  "RealtekRTL8111": {
+   "repo": "Mieze/RTL8111_driver_for_OS_X",
+   "asset": "RealtekRTL8111-V.*\\.zip$",
+   "bundles": [
+    "RealtekRTL8111.kext"
+   ],
+   "condition": "ethernet:RealtekRTL8111",
+   "zipPath": "Release/"
+  },
+  "LucyRTL8125Ethernet": {
+   "repo": "Mieze/LucyRTL8125Ethernet",
+   "asset": "LucyRTL8125Ethernet-V.*\\.zip$",
+   "bundles": [
+    "LucyRTL8125Ethernet.kext"
+   ],
+   "condition": "ethernet:LucyRTL8125Ethernet",
+   "zipPath": "Release/"
+  },
+  "AtherosE2200Ethernet": {
+   "repo": "Mieze/AtherosE2200Ethernet",
+   "asset": "AtherosE2200Ethernet-V.*\\.zip$",
+   "bundles": [
+    "AtherosE2200Ethernet.kext"
+   ],
+   "condition": "ethernet:AtherosE2200Ethernet",
+   "zipPath": "Release/"
+  },
+  "RealtekRTL8100": {
+   "repo": "Mieze/RealtekRTL8100",
+   "asset": "RealtekRTL8100-.*\\.zip$",
+   "bundles": [
+    "RealtekRTL8100.kext"
+   ],
+   "condition": "ethernet:RealtekRTL8100",
+   "confidence": "low"
+  },
+  "IntelLucy": {
+   "repo": "Mieze/IntelLucy",
+   "asset": "IntelLucy-V.*\\.zip$",
+   "bundles": [
+    "IntelLucy.kext"
+   ],
+   "condition": "ethernet:IntelLucy",
+   "confidence": "low"
+  },
+  "AppleIGC": {
+   "repo": "SongXiaoXi/AppleIGC",
+   "asset": "AppleIGC\\.kext\\.zip$",
+   "bundles": [
+    "AppleIGC.kext"
+   ],
+   "condition": "ethernet:AppleIGC",
+   "bootArgs": "e1000=0"
+  },
+  "AppleIGB": {
+   "repo": "donatengit/AppleIGB",
+   "asset": "\\.zip$",
+   "bundles": [
+    "AppleIGB.kext"
+   ],
+   "condition": "ethernet:AppleIGB (Intel I211)",
+   "confidence": "low"
+  },
+  "itlwm": {
+   "repo": "OpenIntelWireless/itlwm",
+   "asset": "^itlwm_v.*_stable\\.kext\\.zip$",
+   "bundles": [
+    "itlwm.kext"
+   ],
+   "condition": "Intel Wi-Fi on macOS 15/26 (or when AirportItlwm build for the target OS is missing)",
+   "companionApp": {
+    "repo": "OpenIntelWireless/HeliPort",
+    "asset": "HeliPort\\.dmg$"
+   },
+   "notes": "Shows as Ethernet; use HeliPort to join networks."
+  },
+  "AirportItlwm": {
+   "repo": "OpenIntelWireless/itlwm",
+   "asset": "^AirportItlwm_v.*_stable_{OS}\\.kext\\.zip$",
+   "bundles": [
+    "AirportItlwm.kext"
+   ],
+   "condition": "Intel Wi-Fi on macOS 11-14",
+   "perMacosAsset": {
+    "bigsur": "BigSur",
+    "monterey": "Monterey",
+    "ventura": "Ventura",
+    "sonoma<14.4": "Sonoma14.0",
+    "sonoma>=14.4": "Sonoma14.4",
+    "sequoia": null,
+    "tahoe": null
+   },
+   "notes": "Exactly one AirportItlwm build per macOS version; never combine with itlwm. Check upstream README for per-version SecureBootModel requirements. For Sequoia/Tahoe use itlwm+HeliPort.",
+   "confidence": "medium"
+  },
+  "IntelBluetoothFirmware": {
+   "repo": "OpenIntelWireless/IntelBluetoothFirmware",
+   "asset": "IntelBluetooth-v.*\\.zip$",
+   "bundles": [
+    "IntelBluetoothFirmware.kext",
+    "IntelBTPatcher.kext"
+   ],
+   "condition": "Intel Bluetooth (8087:*)",
+   "optionalBundles": [
+    "IntelBluetoothInjector.kext (Big Sur and older only)"
+   ],
+   "bootArgsTahoe": "-ibtcompatbeta"
+  },
+  "BlueToolFixup": {
+   "repo": "acidanthera/BrcmPatchRAM",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "BlueToolFixup.kext"
+   ],
+   "condition": "any non-Apple Bluetooth on Monterey+"
+  },
+  "BrcmPatchRAM3": {
+   "repo": "acidanthera/BrcmPatchRAM",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "BrcmPatchRAM3.kext",
+    "BrcmFirmwareData.kext"
+   ],
+   "condition": "Broadcom Bluetooth needing firmware upload (non-Apple Broadcom)",
+   "optionalBundles": [
+    "BrcmBluetoothInjector.kext (Big Sur and older)"
+   ]
+  },
+  "AirportBrcmFixup": {
+   "repo": "acidanthera/AirportBrcmFixup",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "AirportBrcmFixup.kext"
+   ],
+   "condition": "non-Apple Broadcom Wi-Fi (BCM4352/4350) on macOS <= 13",
+   "maxMacos": 13
+  },
+  "AppleBCMWLANCompanion": {
+   "repo": "0xFireWolf/AppleBCMWLANCompanion",
+   "asset": "\\.zip$",
+   "bundles": [
+    "AppleBCMWLANCompanion.kext"
+   ],
+   "condition": "Broadcom Wi-Fi on macOS 15/26, Intel CPU with VT-d enabled",
+   "minMacos": 15,
+   "confidence": "low",
+   "notes": "Experimental per Dortania Tahoe page."
+  },
+  "CPUFriend": {
+   "repo": "acidanthera/CPUFriend",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "CPUFriend.kext"
+   ],
+   "condition": "optional power-management tuning (needs CPUFriendDataProvider.kext generated per SMBIOS)",
+   "optional": true
+  },
+  "CpuTscSync": {
+   "repo": "acidanthera/CpuTscSync",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "CpuTscSync.kext"
+   ],
+   "condition": "Intel HEDT / some laptops with TSC desync (hangs on boot)",
+   "optional": true
+  },
+  "CpuTopologyRebuild": {
+   "repo": "b00t0x/CpuTopologyRebuild",
+   "asset": "RELEASE\\.zip$",
+   "bundles": [
+    "CpuTopologyRebuild.kext"
+   ],
+   "condition": "Intel hybrid CPU (Alder/Raptor/Arrow Lake) with E-cores enabled",
+   "bootArgs": "-ctrsmt (optional)",
+   "confidence": "medium"
+  },
+  "AmdTscSync": {
+   "repo": "naveenkrdy/AmdTscSync",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "AmdTscSync.kext"
+   ],
+   "condition": "AMD CPU (prevents TSC desync hangs, esp. laptops/Zen)",
+   "confidence": "medium"
+  },
+  "SMCAMDProcessor": {
+   "repo": "trulyspinach/SMCAMDProcessor",
+   "asset": "SMCAMDProcessor\\.kext\\.zip$",
+   "bundles": [
+    "SMCAMDProcessor.kext"
+   ],
+   "condition": "AMD CPU sensors (with VirtualSMC)",
+   "requires": [
+    "AMDRyzenCPUPowerManagement"
+   ]
+  },
+  "AMDRyzenCPUPowerManagement": {
+   "repo": "trulyspinach/SMCAMDProcessor",
+   "asset": "AMDRyzenCPUPowerManagement\\.kext\\.zip$",
+   "bundles": [
+    "AMDRyzenCPUPowerManagement.kext"
+   ],
+   "condition": "AMD CPU (optional power/sensor; AMD Power Gadget app)",
+   "optional": true
+  },
+  "AppleMCEReporterDisabler": {
+   "repo": "acidanthera/bugtracker",
+   "asset": "",
+   "bundles": [
+    "AppleMCEReporterDisabler.kext"
+   ],
+   "downloadUrl": "https://github.com/acidanthera/bugtracker/files/3703498/AppleMCEReporterDisabler.kext.zip",
+   "condition": "AMD CPU or dual-socket Intel with MacPro7,1/iMacPro1,1/MacPro6,1 SMBIOS on macOS 12+",
+   "confidence": "low"
+  },
+  "CryptexFixup": {
+   "repo": "acidanthera/CryptexFixup",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "CryptexFixup.kext"
+   ],
+   "condition": "CPU without AVX2 (pre-Haswell, Pentium/Celeron) on macOS 13+"
+  },
+  "FeatureUnlock": {
+   "repo": "acidanthera/FeatureUnlock",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "FeatureUnlock.kext"
+   ],
+   "condition": "optional: Sidecar/AirPlay-to-Mac/NightShift on older SMBIOS",
+   "optional": true
+  },
+  "NootedRed": {
+   "repo": "ChefKissInc/NootedRed",
+   "asset": "NootedRed-.*-RELEASE\\.zip$",
+   "bundles": [
+    "NootedRed.kext"
+   ],
+   "condition": "AMD Vega APU iGPU (Raven/Picasso/Renoir/Lucienne/Cezanne/Barcelo)",
+   "autoDownload": false,
+   "userMustAddManually": true,
+   "notes": "License forbids use by AI/automation tools: GCP-USB-TOOLS must NOT fetch it; instruct the user to download it themselves and drop it into EFI/OC/Kexts."
+  },
+  "NootRX": {
+   "repo": "ChefKissInc/NootRX",
+   "asset": "",
+   "bundles": [
+    "NootRX.kext"
+   ],
+   "condition": "AMD Navi 22 (RX 6700/6750) dGPU",
+   "autoDownload": false,
+   "userMustAddManually": true,
+   "confidence": "low",
+   "notes": "Same licensing caution as NootedRed; release location unverified."
+  },
+  "RealtekCardReader": {
+   "repo": "0xFireWolf/RealtekCardReader",
+   "asset": "_RELEASE\\.zip$",
+   "bundles": [
+    "RealtekCardReader.kext",
+    "RealtekCardReaderFriend.kext"
+   ],
+   "condition": "Realtek PCIe/USB SD card reader (optional)",
+   "optional": true,
+   "maxMacos": 14,
+   "confidence": "low"
+  },
+  "HfsPlus.efi": {
+   "repo": "acidanthera/OcBinaryData",
+   "asset": "",
+   "bundles": [
+    "HfsPlus.efi"
+   ],
+   "type": "uefi-driver",
+   "downloadUrl": "https://github.com/acidanthera/OcBinaryData/raw/master/Drivers/HfsPlus.efi",
+   "always": true,
+   "notes": "Required to see the macOS recovery/installer (HFS+). Alternative: OpenHfsPlus.efi shipped with OpenCore."
+  },
+  "OpenRuntime.efi": {
+   "repo": "acidanthera/OpenCorePkg",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "OpenRuntime.efi"
+   ],
+   "type": "uefi-driver",
+   "always": true,
+   "zipPath": "X64/EFI/OC/Drivers/"
+  },
+  "OpenCore": {
+   "repo": "acidanthera/OpenCorePkg",
+   "asset": "-RELEASE\\.zip$",
+   "bundles": [
+    "X64/EFI/BOOT/BOOTx64.efi",
+    "X64/EFI/OC/OpenCore.efi"
+   ],
+   "type": "bootloader",
+   "always": true,
+   "notes": "Docs/Sample.plist is the config template; Utilities/macrecovery/macrecovery.py downloads recovery; Utilities/ocvalidate validates config."
+  }
+ },
+ "kextsNotes": "asset = regex matched against GitHub releases/latest asset names (api.github.com/repos/{repo}/releases/latest). For acidanthera repos pick *-RELEASE.zip. Kexts are loaded in Kernel->Add order: Lilu, VirtualSMC(+plugins), WhateverGreen, AppleALC, others; plugin kexts inside Contents/PlugIns need their own Add entries (e.g. VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Keyboard.kext).",
+ "acpi": {
+  "baseUrl": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/",
+  "platforms": {
+   "penryn": [
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-DESKTOP.aml",
+     "why": "fake EC for desktops (Catalina+)"
+    }
+   ],
+   "clarkdale": [
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-DESKTOP.aml",
+     "why": "fake EC for desktops (Catalina+)"
+    }
+   ],
+   "sandy-bridge": [
+    {
+     "name": "SSDT-PM",
+     "url": null,
+     "why": "Sandy/Ivy power management (generate with ssdtPRGen.sh; no prebuilt)"
+    },
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-DESKTOP.aml",
+     "why": "fake EC for desktops (Catalina+)"
+    },
+    {
+     "name": "SSDT-IMEI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-IMEI.aml",
+     "why": "fake IMEI for Sandy CPU on 7-series or Ivy CPU on 6-series",
+     "optional": true
+    }
+   ],
+   "ivy-bridge": [
+    {
+     "name": "SSDT-PM",
+     "url": null,
+     "why": "Sandy/Ivy power management (generate with ssdtPRGen.sh; no prebuilt)"
+    },
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-DESKTOP.aml",
+     "why": "fake EC for desktops (Catalina+)"
+    },
+    {
+     "name": "SSDT-IMEI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-IMEI.aml",
+     "why": "fake IMEI for Sandy CPU on 7-series or Ivy CPU on 6-series",
+     "optional": true
+    }
+   ],
+   "sandy-ivy-e-hedt": [
+    {
+     "name": "SSDT-PM",
+     "url": null,
+     "why": "Sandy/Ivy power management (generate with ssdtPRGen.sh; no prebuilt)"
+    },
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-DESKTOP.aml",
+     "why": "fake EC for desktops (Catalina+)"
+    },
+    {
+     "name": "SSDT-UNC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-UNC.aml",
+     "why": "fix uncore bridges on X99/X79 (Big Sur+)",
+     "optional": true
+    }
+   ],
+   "haswell-broadwell": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-DESKTOP.aml",
+     "why": "fake EC for desktops (Catalina+)"
+    }
+   ],
+   "haswell-e-hedt": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    },
+    {
+     "name": "SSDT-RTC0-RANGE",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-RTC0-RANGE-HEDT.aml",
+     "why": "fix RTC range on X99/X299 HEDT"
+    },
+    {
+     "name": "SSDT-UNC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-UNC.aml",
+     "why": "fix uncore bridges on X99/X79 (Big Sur+)",
+     "optional": true
+    }
+   ],
+   "broadwell-e-hedt": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    },
+    {
+     "name": "SSDT-RTC0-RANGE",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-RTC0-RANGE-HEDT.aml",
+     "why": "fix RTC range on X99/X299 HEDT"
+    },
+    {
+     "name": "SSDT-UNC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-UNC.aml",
+     "why": "fix uncore bridges on X99/X79 (Big Sur+)",
+     "optional": true
+    }
+   ],
+   "skylake": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    }
+   ],
+   "skylake-x-hedt": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    },
+    {
+     "name": "SSDT-RTC0-RANGE",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-RTC0-RANGE-HEDT.aml",
+     "why": "fix RTC range on X99/X299 HEDT"
+    }
+   ],
+   "kaby-lake": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    }
+   ],
+   "coffee-lake": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    },
+    {
+     "name": "SSDT-AWAC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-AWAC.aml",
+     "why": "AWAC clock -> legacy RTC (Z390, 400-series and newer boards)"
+    },
+    {
+     "name": "SSDT-PMC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PMC.aml",
+     "why": "native NVRAM on true 300-series (B360/B365/H310/H370/Z390; not Z370) and Coffee/Comet Lake laptops"
+    }
+   ],
+   "comet-lake": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    },
+    {
+     "name": "SSDT-AWAC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-AWAC.aml",
+     "why": "AWAC clock -> legacy RTC (Z390, 400-series and newer boards)"
+    },
+    {
+     "name": "SSDT-RHUB",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-RHUB.aml",
+     "why": "reset USB hub (needed on some 400/500-series and Ice Lake boards, esp. ASUS/Gigabyte)",
+     "optional": true
+    }
+   ],
+   "alder-lake": [
+    {
+     "name": "SSDT-PLUG-ALT",
+     "url": null,
+     "why": "CPU objects declared as Device (Alder/Raptor Lake boards); not in Dortania prebuilt set - generate with SSDTTime",
+     "confidence": "medium"
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    },
+    {
+     "name": "SSDT-AWAC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-AWAC.aml",
+     "why": "AWAC clock -> legacy RTC (Z390, 400-series and newer boards)"
+    },
+    {
+     "name": "SSDT-RHUB",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-RHUB.aml",
+     "why": "reset USB hub (needed on some 400/500-series and Ice Lake boards, esp. ASUS/Gigabyte)",
+     "optional": true
+    }
+   ],
+   "amd-zen": [
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml",
+     "why": "fake EC + USB power properties (Skylake+ desktop)"
+    },
+    {
+     "name": "SSDT-CPUR",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-CPUR.aml",
+     "why": "fix CPU ACPI objects on AMD B550/A520 (and some X570/B450 BIOS)",
+     "optional": true
+    }
+   ],
+   "arrandale": [
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-LAPTOP.aml",
+     "why": "fake EC for laptops"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    }
+   ],
+   "sandy-bridge-laptop": [
+    {
+     "name": "SSDT-PM",
+     "url": null,
+     "why": "Sandy/Ivy power management (generate with ssdtPRGen.sh; no prebuilt)"
+    },
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-LAPTOP.aml",
+     "why": "fake EC for laptops"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-IMEI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-IMEI.aml",
+     "why": "fake IMEI for Sandy CPU on 7-series or Ivy CPU on 6-series",
+     "optional": true
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    }
+   ],
+   "ivy-bridge-laptop": [
+    {
+     "name": "SSDT-PM",
+     "url": null,
+     "why": "Sandy/Ivy power management (generate with ssdtPRGen.sh; no prebuilt)"
+    },
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-LAPTOP.aml",
+     "why": "fake EC for laptops"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-IMEI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-IMEI.aml",
+     "why": "fake IMEI for Sandy CPU on 7-series or Ivy CPU on 6-series",
+     "optional": true
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    }
+   ],
+   "haswell-broadwell-laptop": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-LAPTOP.aml",
+     "why": "fake EC for laptops"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-GPI0",
+     "url": null,
+     "why": "enable GPIO controller for VoodooI2C (custom, not prebuilt)",
+     "optional": true,
+     "note": "Must be hand-made/SSDTTime per machine."
+    }
+   ],
+   "skylake-laptop": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-LAPTOP.aml",
+     "why": "fake EC + USB power (Skylake+ laptop)"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-GPI0",
+     "url": null,
+     "why": "enable GPIO controller for VoodooI2C (custom, not prebuilt)",
+     "optional": true,
+     "note": "Must be hand-made/SSDTTime per machine."
+    }
+   ],
+   "kaby-lake-laptop": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-LAPTOP.aml",
+     "why": "fake EC + USB power (Skylake+ laptop)"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-GPI0",
+     "url": null,
+     "why": "enable GPIO controller for VoodooI2C (custom, not prebuilt)",
+     "optional": true,
+     "note": "Must be hand-made/SSDTTime per machine."
+    }
+   ],
+   "coffee-lake-laptop": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-LAPTOP.aml",
+     "why": "fake EC + USB power (Skylake+ laptop)"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-AWAC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-AWAC.aml",
+     "why": "AWAC clock -> legacy RTC (Z390, 400-series and newer boards)"
+    },
+    {
+     "name": "SSDT-PMC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PMC.aml",
+     "why": "native NVRAM on true 300-series (B360/B365/H310/H370/Z390; not Z370) and Coffee/Comet Lake laptops"
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-GPI0",
+     "url": null,
+     "why": "enable GPIO controller for VoodooI2C (custom, not prebuilt)",
+     "optional": true,
+     "note": "Must be hand-made/SSDTTime per machine."
+    }
+   ],
+   "coffee-lake-plus-laptop": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-LAPTOP.aml",
+     "why": "fake EC + USB power (Skylake+ laptop)"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-AWAC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-AWAC.aml",
+     "why": "AWAC clock -> legacy RTC (Z390, 400-series and newer boards)"
+    },
+    {
+     "name": "SSDT-PMC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PMC.aml",
+     "why": "native NVRAM on true 300-series (B360/B365/H310/H370/Z390; not Z370) and Coffee/Comet Lake laptops"
+    },
+    {
+     "name": "SSDT-RHUB",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-RHUB.aml",
+     "why": "reset USB hub (needed on some 400/500-series and Ice Lake boards, esp. ASUS/Gigabyte)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-GPI0",
+     "url": null,
+     "why": "enable GPIO controller for VoodooI2C (custom, not prebuilt)",
+     "optional": true,
+     "note": "Must be hand-made/SSDTTime per machine."
+    }
+   ],
+   "ice-lake-laptop": [
+    {
+     "name": "SSDT-PLUG",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PLUG-DRTNIA.aml",
+     "why": "CPU power management (XCPM plugin-type)",
+     "note": "Prebuilt assumes standard CPU ACPI paths; generate with SSDTTime if it fails. Not used on AMD."
+    },
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-LAPTOP.aml",
+     "why": "fake EC + USB power (Skylake+ laptop)"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-AWAC",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-AWAC.aml",
+     "why": "AWAC clock -> legacy RTC (Z390, 400-series and newer boards)"
+    },
+    {
+     "name": "SSDT-RHUB",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-RHUB.aml",
+     "why": "reset USB hub (needed on some 400/500-series and Ice Lake boards, esp. ASUS/Gigabyte)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    },
+    {
+     "name": "SSDT-GPI0",
+     "url": null,
+     "why": "enable GPIO controller for VoodooI2C (custom, not prebuilt)",
+     "optional": true,
+     "note": "Must be hand-made/SSDTTime per machine."
+    }
+   ],
+   "amd-zen-laptop": [
+    {
+     "name": "SSDT-EC-USBX",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-EC-USBX-LAPTOP.aml",
+     "why": "fake EC + USB power (Skylake+ laptop)"
+    },
+    {
+     "name": "SSDT-PNLF",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-PNLF.aml",
+     "why": "backlight control on laptops",
+     "note": "Prebuilt generic PNLF; Coffee Lake+ (incl. Ice Lake) may need the CFL variant (UID 19) - generate with SSDTTime if brightness does not work."
+    },
+    {
+     "name": "SSDT-XOSI",
+     "url": "https://github.com/dortania/Getting-Started-With-ACPI/raw/master/extra-files/compiled/SSDT-XOSI.aml",
+     "why": "fake Windows _OSI for I2C trackpads (pairs with _OSI->XOSI ACPI rename)",
+     "optional": true
+    }
+   ]
+  },
+  "notes": "Only add AWAC/PMC/RHUB/CPUR when the DSDT needs them (SSDTTime on Windows/Linux can dump DSDT and generate exact SSDTs: corpnewt/SSDTTime runs on Linux with Python and iasl). ACPI patches (renames) such as _OSI->XOSI must accompany SSDT-XOSI. On Linux, DSDT is readable at /sys/firmware/acpi/tables/DSDT."
+ },
+ "quirks": {
+  "_base": {
+   "description": "Applied to every config on top of OpenCore Sample.plist (Dortania common changes).",
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "Misc.Boot": {
+    "HideAuxiliary": true,
+    "PickerMode": "Builtin"
+   },
+   "Misc.Debug": {
+    "AppleDebug": true,
+    "ApplePanic": true,
+    "DisableWatchDog": true,
+    "Target": 67
+   },
+   "NVRAM": {
+    "7C436110-AB2A-4BBB-A880-FE41995C9F82": {
+     "boot-args": "-v keepsyms=1 debug=0x100 alcid=1",
+     "prev-lang:kbd": "pt-BR:128 (Brazilian ABNT2) / en-US:0",
+     "csr-active-config": "00000000 (03000000 on Tahoe if VoodooHDA)"
+    }
+   },
+   "PlatformInfo": {
+    "Generic": {
+     "SystemProductName": "<SMBIOS>",
+     "SystemSerialNumber": "<GenSMBIOS/macserial>",
+     "MLB": "<macserial>",
+     "SystemUUID": "<uuidgen>",
+     "ROM": "<NIC MAC without colons>"
+    },
+    "UpdateSMBIOSMode": "Create (Custom on Dell/Sony/VAIO)"
+   },
+   "UEFI.Drivers": [
+    "HfsPlus.efi",
+    "OpenRuntime.efi"
+   ],
+   "tahoeOta": "For macOS 14.4+ OTA: SecureBootModel=Disabled + RestrictEvents + boot-arg revpatch=sbvmm (or keep Default and add iBridged)."
+  },
+  "penryn": {
+   "Booter": {
+    "AvoidRuntimeDefrag": true,
+    "EnableWriteUnprotector": true
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Legacy BIOS boards may need DuetPkg/OpenDuet legacy boot. macOS max 10.13 natively.",
+   "confidence": "medium"
+  },
+  "clarkdale": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Lynnfield/Clarkdale desktop. Max 10.13 natively.",
+   "confidence": "medium"
+  },
+  "arrandale": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Arrandale laptops: iGPU unsupported beyond High Sierra.",
+   "confidence": "low"
+  },
+  "sandy-bridge": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Kernel->Emulate: none. Use SSDT-PM. For Mojave+ with MacPro6,1/iMac13,2 spoof add a dGPU.",
+   "confidence": "medium"
+  },
+  "ivy-bridge": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Monterey+ with MacPro6,1 and dGPU; HD4000 needs OCLP on Monterey+.",
+   "confidence": "medium"
+  },
+  "sandy-ivy-e-hedt": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true,
+    "AppleXcpmExtraMsrs": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "X79. Some boards need Kernel->Emulate Cpuid1Data for Ivy-E on Big Sur+.",
+   "confidence": "low"
+  },
+  "haswell-broadwell": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Desktop Haswell/Broadwell. Booter quirks stay at Sample defaults (EnableWriteUnprotector true).",
+   "confidence": "medium"
+  },
+  "haswell-e-hedt": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true,
+    "AppleXcpmCfgLock": true,
+    "AppleXcpmExtraMsrs": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "X99: Kernel->Patch for Haswell-E/Broadwell-E (Dortania HEDT page).",
+   "confidence": "low"
+  },
+  "broadwell-e-hedt": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true,
+    "AppleXcpmCfgLock": true,
+    "AppleXcpmExtraMsrs": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "",
+   "confidence": "low"
+  },
+  "skylake-x-hedt": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true,
+    "AppleXcpmExtraMsrs": false
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1 npci=0x2000",
+   "notes": "X299. Some boards need ProvideCustomSlide/MmioWhitelist; Cascade Lake-X may need Cpuid1Data spoof on older macOS.",
+   "confidence": "low"
+  },
+  "skylake": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Booter stays default. Ventura+: Kaby Lake iGPU spoof and newer SMBIOS.",
+   "confidence": "medium"
+  },
+  "kaby-lake": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "",
+   "confidence": "medium"
+  },
+  "coffee-lake": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true,
+    "ProtectUefiServices": "true on Z390 / when SSDT-AWAC used"
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Z370 may not need RebuildAppleMemoryMap/SyncRuntimePermissions; Z390 needs ProtectUefiServices + SSDT-AWAC. Some Gigabyte/ASRock boards need SetupVirtualMap=false.",
+   "confidence": "high"
+  },
+  "comet-lake": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true,
+    "ProtectUefiServices": true,
+    "SetupVirtualMap": "true (false on some Gigabyte/ASRock firmwares)"
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Z490/B460/H470. Min 10.15.4. i9 10-core -> iMac20,2. 'F' CPUs (no iGPU) need a dGPU. Rocket Lake reuses this config (+ possible Cpuid1Data spoof).",
+   "confidence": "high"
+  },
+  "alder-lake": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true,
+    "ProtectUefiServices": true,
+    "ResizeAppleGpuBars": -1
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true,
+    "ProvideCurrentCpuInfo": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1 -ctrsmt (optional, CpuTopologyRebuild)",
+   "notes": "Community config (not Dortania): Comet Lake base + ProvideCurrentCpuInfo + CpuTopologyRebuild.kext (or E-cores disabled). AMD dGPU required, iGPU off/headless. Disable Resizable BAR or set ResizeAppleGpuBars=0 only if BIOS ReBAR enabled and supported.",
+   "emulateOptional": {
+    "Cpuid1Data": "55060A00000000000000000000000000",
+    "Cpuid1Mask": "FFFFFFFF000000000000000000000000",
+    "note": "Comet Lake CPUID spoof; only if the OS refuses the native CPUID (older macOS)."
+   },
+   "confidence": "medium"
+  },
+  "amd-zen": {
+   "Booter": {
+    "DevirtualiseMmio": "true only on TRX40/Threadripper",
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true,
+    "SetupVirtualMap": "true (false on some B550/A520/TRX40)"
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": false,
+    "XhciPortLimit": false,
+    "ProvideCurrentCpuInfo": true,
+    "DummyPowerManagement": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1 npci=0x2000 (only if stuck at PCI configuration)",
+   "notes": "Above 4G decoding ON, CSM off, SVM optional. No SSDT-PLUG. MacPro7,1 SMBIOS for Tahoe. Add AmdTscSync/SMCAMDProcessor optionally; RestrictEvents for CPU name.",
+   "kernelPatch": "Add all patches from AMD-OSX/AMD_Vanilla patches.plist; edit 'algrey - Force cpuid_cores_per_package' Replace byte with physical core count (hex).",
+   "confidence": "medium"
+  },
+  "amd-zen-laptop": {
+   "Booter": {
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "ProvideCurrentCpuInfo": true,
+    "DummyPowerManagement": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "Vega APU only with NootedRed (user-supplied). Community-level support.",
+   "kernelPatch": "AMD_Vanilla patches (core count edited)",
+   "confidence": "low"
+  },
+  "sandy-bridge-laptop": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "",
+   "confidence": "medium"
+  },
+  "ivy-bridge-laptop": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "",
+   "confidence": "medium"
+  },
+  "haswell-broadwell-laptop": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleCpuPmCfgLock": true,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {
+    "IgnoreInvalidFlexRatio": true
+   },
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "",
+   "confidence": "medium"
+  },
+  "skylake-laptop": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "",
+   "confidence": "medium"
+  },
+  "kaby-lake-laptop": {
+   "Booter": {},
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1",
+   "notes": "",
+   "confidence": "medium"
+  },
+  "coffee-lake-laptop": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true,
+    "ProtectUefiServices": false
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1 -igfxblr (if backlight broken)",
+   "notes": "Coffee Lake / Whiskey Lake / Kaby Lake-R with CFL PCH.",
+   "confidence": "medium"
+  },
+  "coffee-lake-plus-laptop": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true,
+    "ProtectUefiServices": true
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1 -igfxblr (if backlight broken)",
+   "notes": "Comet Lake laptops (Dortania 'Coffee Lake Plus and Comet Lake').",
+   "confidence": "medium"
+  },
+  "ice-lake-laptop": {
+   "Booter": {
+    "DevirtualiseMmio": true,
+    "EnableWriteUnprotector": false,
+    "RebuildAppleMemoryMap": true,
+    "SyncRuntimePermissions": true,
+    "ProtectUefiServices": true
+   },
+   "Kernel": {
+    "PanicNoKextDump": true,
+    "PowerTimeoutKernelPanic": true,
+    "DisableIoMapper": "true if VT-d enabled in BIOS (Intel)",
+    "XhciPortLimit": false,
+    "AppleXcpmCfgLock": true
+   },
+   "UEFI": {},
+   "Misc.Security": {
+    "Vault": "Optional",
+    "ScanPolicy": 0,
+    "SecureBootModel": "Default",
+    "AllowSetDefault": true,
+    "BlacklistAppleUpdate": true,
+    "ExposeSensitiveData": 6
+   },
+   "bootArgs": "-v keepsyms=1 debug=0x100 alcid=1 -igfxcdc -igfxdvmt -igfxdbeo",
+   "notes": "Ice Lake laptops; Kernel->Quirks LapicKernelPanic=true on HP.",
+   "confidence": "medium"
+  },
+  "_aliases": {
+   "coffee-lake-plus": "coffee-lake-plus-laptop",
+   "comet-lake-laptop": "coffee-lake-plus-laptop",
+   "rocket-lake": "comet-lake",
+   "raptor-lake": "alder-lake",
+   "arrow-lake": "alder-lake"
+  }
+ },
+ "blockers": [
+  {
+   "match": "nvidia-turing+",
+   "severity": "fatal",
+   "message_pt": "GPU NVIDIA Turing/Ampere/Ada/Blackwell (GTX 16xx, RTX 20-50) não tem driver no macOS. Use uma placa AMD suportada ou o vídeo integrado Intel (até Comet Lake).",
+   "message_en": "NVIDIA Turing or newer GPUs have no macOS driver. Use a supported AMD GPU or the Intel iGPU (up to Comet Lake).",
+   "appliesTo": "desktop with only this GPU; on laptops it is just disabled",
+   "gpuSupport": "unsupported",
+   "vendor": "10de"
+  },
+  {
+   "match": "nvidia-maxwell-pascal",
+   "severity": "fatal",
+   "message_pt": "GPU NVIDIA Maxwell/Pascal (GTX 750-1080 Ti) só funciona até o High Sierra 10.13 com Web Drivers. Para macOS moderno é preciso trocar a placa.",
+   "message_en": "NVIDIA Maxwell/Pascal only works up to High Sierra with Web Drivers. A modern macOS needs a different GPU.",
+   "vendor": "10de"
+  },
+  {
+   "match": "nvidia-kepler",
+   "severity": "warn",
+   "message_pt": "NVIDIA Kepler funciona nativamente só até o Big Sur 11; versões mais novas exigem patches do OCLP (instável).",
+   "message_en": "NVIDIA Kepler is native only up to Big Sur; newer releases need OCLP root patches (fragile).",
+   "vendor": "10de"
+  },
+  {
+   "match": "nvidia-optimus-laptop",
+   "severity": "warn",
+   "message_pt": "Notebook com GPU NVIDIA dedicada: ela será desativada (SSDT/-wegnoegpu); o vídeo integrado Intel assume.",
+   "message_en": "Laptop NVIDIA dGPU will be disabled (SSDT/-wegnoegpu); Intel iGPU drives the display."
+  },
+  {
+   "match": "amd-laptop-dgpu",
+   "severity": "warn",
+   "message_pt": "GPU AMD dedicada de notebook (RX 5500M/6600M etc.) normalmente não é utilizável; será desativada.",
+   "message_en": "AMD laptop dGPUs are generally unusable and get disabled."
+  },
+  {
+   "match": "intel-xe-igpu-only",
+   "severity": "fatal",
+   "message_pt": "Vídeo Intel Xe/UHD 7xx/Arc (11ª geração ou mais nova) não tem driver no macOS. Em desktop, instale uma placa AMD suportada; em notebook não há solução.",
+   "message_en": "Intel Xe/UHD 7xx/Arc graphics (11th gen+) have no macOS driver. Desktops need a supported AMD dGPU; laptops cannot be fixed."
+  },
+  {
+   "match": "intel-11th-gen-laptop+",
+   "severity": "fatal",
+   "message_pt": "Notebooks Intel de 11ª geração ou mais novos (Tiger/Alder/Raptor/Meteor/Lunar Lake) não são compatíveis: o vídeo integrado não tem driver.",
+   "message_en": "Intel 11th gen+ laptops (Tiger/Alder/Raptor/Meteor/Lunar Lake) are not supported: no iGPU driver.",
+   "cpuModels": [
+    140,
+    141,
+    154,
+    186,
+    170,
+    172,
+    189,
+    197,
+    190
+   ]
+  },
+  {
+   "match": "intel-arc",
+   "severity": "fatal",
+   "message_pt": "Placas Intel Arc não funcionam no macOS.",
+   "message_en": "Intel Arc GPUs do not work in macOS.",
+   "vendor": "8086",
+   "devicePrefixes": [
+    "56",
+    "e2"
+   ]
+  },
+  {
+   "match": "amd-rdna3+",
+   "severity": "fatal",
+   "message_pt": "Radeon RX 7000/9000 (RDNA3/RDNA4) não tem suporte no macOS e nunca terá (macOS 27 é só Apple Silicon).",
+   "message_en": "Radeon RX 7000/9000 (RDNA3/4) are unsupported and never will be (macOS 27 is Apple Silicon only).",
+   "vendor": "1002"
+  },
+  {
+   "match": "amd-navi24",
+   "severity": "fatal",
+   "message_pt": "Radeon RX 6400/6500 XT (Navi 24) não tem driver no macOS.",
+   "message_en": "Radeon RX 6400/6500 XT (Navi 24) has no macOS driver.",
+   "vendor": "1002"
+  },
+  {
+   "match": "amd-navi22",
+   "severity": "warn",
+   "message_pt": "Radeon RX 6700/6750 (Navi 22) não tem suporte oficial; só com o kext comunitário NootRX, que você mesmo deve baixar.",
+   "message_en": "Radeon RX 6700/6750 (Navi 22) is not officially supported; only via community NootRX, which you must add yourself.",
+   "vendor": "1002"
+  },
+  {
+   "match": "amd-laptop-igpu-nootedred",
+   "severity": "warn",
+   "message_pt": "Vídeo integrado AMD Vega (Ryzen 2000-5000 móvel/APU) só funciona com o NootedRed. A licença do NootedRed proíbe uso por ferramentas de IA/automação: baixe-o você mesmo em github.com/ChefKissInc/NootedRed e coloque em EFI/OC/Kexts.",
+   "message_en": "AMD Vega iGPU (Ryzen APU) only works with NootedRed. Its license forbids AI/automation use: download it yourself from github.com/ChefKissInc/NootedRed and place it in EFI/OC/Kexts.",
+   "gpuSupport": "nootedred"
+  },
+  {
+   "match": "amd-rembrandt-phoenix-igpu",
+   "severity": "fatal",
+   "message_pt": "Vídeo integrado AMD RDNA2/RDNA3 (Ryzen 6000/7040/8040/AI, 680M/780M) não tem driver no macOS; notebooks com esses chips não são viáveis.",
+   "message_en": "AMD RDNA2/3 iGPUs (680M/780M, Ryzen 6000/7040/8040/AI) have no macOS driver; such laptops are not viable."
+  },
+  {
+   "match": "amd-cpu-general",
+   "severity": "warn",
+   "message_pt": "Processador AMD: funciona com patches AMD_Vanilla e SMBIOS MacPro7,1, mas sem virtualização (VMs), alguns apps (Adobe/Docker) exigem ajustes e Wi-Fi Broadcom moderno (AppleBCMWLANCompanion) não funciona.",
+   "message_en": "AMD CPU: works with AMD_Vanilla + MacPro7,1 but no VMs/virtualization, some apps need workarounds, and AppleBCMWLANCompanion is unusable."
+  },
+  {
+   "match": "hybrid-cpu",
+   "severity": "warn",
+   "message_pt": "CPU híbrida (núcleos P+E, 12ª geração ou mais nova): requer ProvideCurrentCpuInfo e CpuTopologyRebuild (ou desativar os E-cores na BIOS) e placa de vídeo AMD.",
+   "message_en": "Hybrid CPU (P+E cores): requires ProvideCurrentCpuInfo and CpuTopologyRebuild (or E-cores disabled) and an AMD dGPU.",
+   "cpuModels": [
+    151,
+    183,
+    191,
+    197,
+    198
+   ]
+  },
+  {
+   "match": "arrow-lake",
+   "severity": "warn",
+   "message_pt": "Intel Core Ultra 200S (Arrow Lake) tem suporte experimental e pouco testado.",
+   "message_en": "Arrow Lake support is experimental and barely tested.",
+   "cpuModels": [
+    197,
+    198
+   ],
+   "confidence": "low"
+  },
+  {
+   "match": "cpu-no-avx2",
+   "severity": "warn",
+   "message_pt": "CPU sem AVX2 (anterior ao Haswell ou Pentium/Celeron): Ventura 13 ou mais novo exige CryptexFixup e pode ter limitações gráficas.",
+   "message_en": "CPU without AVX2 (pre-Haswell or Pentium/Celeron): Ventura+ needs CryptexFixup and may have graphics limitations.",
+   "cpuFlagMissing": "avx2"
+  },
+  {
+   "match": "cpu-no-sse4.2",
+   "severity": "fatal",
+   "message_pt": "CPU sem SSE4.2: não roda versões modernas do macOS.",
+   "message_en": "CPU without SSE4.2 cannot run modern macOS.",
+   "cpuFlagMissing": "sse4_2"
+  },
+  {
+   "match": "atom-class-cpu",
+   "severity": "fatal",
+   "message_pt": "Processadores Atom/Celeron N/Pentium Silver não são compatíveis.",
+   "message_en": "Atom/Celeron N/Pentium Silver CPUs are not supported."
+  },
+  {
+   "match": "realtek-wifi",
+   "severity": "warn",
+   "message_pt": "Wi-Fi Realtek PCIe não tem driver no macOS. Troque por Intel AX200/AX210 ou Fenvi BCM94360, ou use cabo/adaptador USB compatível.",
+   "message_en": "Realtek PCIe Wi-Fi has no macOS driver. Replace with Intel AX200/AX210 or Fenvi BCM94360, or use Ethernet.",
+   "vendor": "10ec"
+  },
+  {
+   "match": "mediatek-qualcomm-wifi",
+   "severity": "warn",
+   "message_pt": "Wi-Fi MediaTek/Qualcomm (comum em notebooks AMD) não funciona no macOS; troque a placa.",
+   "message_en": "MediaTek/Qualcomm Wi-Fi does not work in macOS; replace the card.",
+   "vendors": [
+    "14c3",
+    "17cb",
+    "168c"
+   ]
+  },
+  {
+   "match": "intel-wifi7",
+   "severity": "warn",
+   "message_pt": "Wi-Fi 7 Intel BE200/BE201 ainda não é suportado pelo itlwm.",
+   "message_en": "Intel BE200/BE201 Wi-Fi 7 is not supported by itlwm.",
+   "vendor": "8086",
+   "devices": [
+    "272b"
+   ]
+  },
+  {
+   "match": "broadcom-sonoma+",
+   "severity": "warn",
+   "message_pt": "Wi-Fi Broadcom é nativo só até o Ventura 13. No Sonoma/Sequoia/Tahoe exige patch do OCLP ou o kext experimental AppleBCMWLANCompanion (só Intel com VT-d).",
+   "message_en": "Broadcom Wi-Fi is native only up to Ventura. Sonoma+ needs OCLP root patches or experimental AppleBCMWLANCompanion (Intel + VT-d only).",
+   "vendor": "14e4"
+  },
+  {
+   "match": "intel-wifi-sequoia+",
+   "severity": "info",
+   "message_pt": "Wi-Fi Intel no Sequoia/Tahoe: usa itlwm + app HeliPort (não aparece como AirPort nativo; sem AirDrop).",
+   "message_en": "Intel Wi-Fi on Sequoia/Tahoe uses itlwm + HeliPort (not native AirPort; no AirDrop).",
+   "vendor": "8086"
+  },
+  {
+   "match": "tahoe-analog-audio",
+   "severity": "warn",
+   "message_pt": "macOS 26 Tahoe removeu o AppleHDA: o áudio analógico (P2/alto-falantes) não funciona com AppleALC. HDMI/DP/USB continuam funcionando; alternativa: VoodooHDA (qualidade menor) ou ficar no Sequoia.",
+   "message_en": "macOS 26 removed AppleHDA: analog audio does not work with AppleALC. HDMI/DP/USB still work; alternative: VoodooHDA or stay on Sequoia.",
+   "macos": 26
+  },
+  {
+   "match": "samsung-pm981",
+   "severity": "fatal",
+   "message_pt": "SSD Samsung PM981/PM981a (OEM) é incompatível com o macOS (kernel panic). 970 EVO Plus funciona após atualizar o firmware.",
+   "message_en": "Samsung PM981/PM981a OEM SSDs are incompatible (kernel panics). 970 EVO Plus is fine after a firmware update.",
+   "pci": "144d:a808",
+   "modelRegex": "(?i)(PM981|MZVLB)",
+   "note": "PCI id a808 is shared with 970 EVO/EVO Plus/PM983 - match on /sys/class/nvme/*/model"
+  },
+  {
+   "match": "samsung-pm991",
+   "severity": "fatal",
+   "message_pt": "SSD Samsung PM991/PM991a é incompatível com o macOS.",
+   "message_en": "Samsung PM991/PM991a SSDs are incompatible with macOS.",
+   "pci": "144d:a809",
+   "modelRegex": "(?i)(PM991|MZVLQ)",
+   "note": "a809 shared with Samsung 980 (non-Pro), which works on recent firmware."
+  },
+  {
+   "match": "intel-600p",
+   "severity": "fatal",
+   "message_pt": "SSD Intel 600p é incompatível com o macOS (o 660p funciona).",
+   "message_en": "Intel 600p SSD is incompatible with macOS (660p works).",
+   "pci": "8086:f1a5",
+   "modelRegex": "(?i)SSDPEKKW",
+   "note": "f1a5 shared with 660p (SSDPEKNW) and 760p."
+  },
+  {
+   "match": "micron-2200s",
+   "severity": "fatal",
+   "message_pt": "SSD Micron 2200/2200S é incompatível com o macOS.",
+   "message_en": "Micron 2200/2200S SSD is incompatible with macOS.",
+   "modelRegex": "(?i)Micron.?2200"
+  },
+  {
+   "match": "optane-vmd-raid",
+   "severity": "fatal",
+   "message_pt": "Disco em modo Intel RST/RAID/VMD ou Optane Memory: o macOS não enxerga. Mude o SATA/NVMe para AHCI e desative o VMD na BIOS (o Windows existente pode precisar de ajuste antes). Memória Optane não é suportada.",
+   "message_en": "Storage in Intel RST/RAID/VMD or Optane Memory mode is invisible to macOS. Switch to AHCI and disable VMD in BIOS. Optane Memory is unsupported.",
+   "detect": "lspci shows 8086:9a0b/467f/a77f (VMD) or class 0104 (RAID) or Optane 8086:2522/2700"
+  },
+  {
+   "match": "emmc-storage",
+   "severity": "fatal",
+   "message_pt": "Armazenamento eMMC não é suportado pelo macOS.",
+   "message_en": "eMMC storage is not supported by macOS."
+  },
+  {
+   "match": "no-supported-gpu",
+   "severity": "fatal",
+   "message_pt": "Nenhuma GPU compatível encontrada: o macOS precisa de aceleração gráfica (Metal).",
+   "message_en": "No supported GPU found: macOS requires Metal-capable graphics."
+  },
+  {
+   "match": "vm-or-virtualized",
+   "severity": "info",
+   "message_pt": "Executando em máquina virtual: a detecção reflete o hardware virtual.",
+   "message_en": "Running in a VM: detection reflects virtual hardware."
+  },
+  {
+   "match": "fingerprint-ir-camera",
+   "severity": "info",
+   "message_pt": "Leitor de digital, câmera IR (Windows Hello) e alguns leitores de cartão não funcionam no macOS.",
+   "message_en": "Fingerprint readers, IR cameras and some card readers do not work in macOS."
+  },
+  {
+   "match": "thunderbolt",
+   "severity": "info",
+   "message_pt": "Thunderbolt funciona parcialmente (hotplug requer SSDT/firmware específicos).",
+   "message_en": "Thunderbolt works partially (hotplug requires specific SSDT/firmware).",
+   "confidence": "medium"
+  },
+  {
+   "match": "cfg-lock",
+   "severity": "info",
+   "message_pt": "Se a BIOS não permitir desativar o CFG Lock, os quirks AppleXcpmCfgLock/AppleCpuPmCfgLock ficam ativados.",
+   "message_en": "If CFG Lock cannot be disabled in BIOS, keep AppleXcpmCfgLock/AppleCpuPmCfgLock enabled."
+  },
+  {
+   "match": "secure-boot-csm",
+   "severity": "info",
+   "message_pt": "Na BIOS: desative Secure Boot e CSM, ative Above 4G Decoding, AHCI, XHCI Hand-off; desative Fast Boot e VT-d (ou use DisableIoMapper).",
+   "message_en": "BIOS: disable Secure Boot and CSM, enable Above 4G Decoding, AHCI, XHCI Hand-off; disable Fast Boot and VT-d (or use DisableIoMapper)."
+  }
+ ]
+}

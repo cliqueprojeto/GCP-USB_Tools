@@ -1,0 +1,368 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 1180
+    height: 800
+    minimumWidth: 940
+    minimumHeight: 640
+    visible: true
+    title: "GCP-USB-TOOLS"
+    color: theme.background
+
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.accent: theme.accent
+    Material.background: theme.background
+    Material.foreground: theme.foreground
+
+    readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    // 0 write, 1 format, 2 macOS stick, 3 EFI & kexts, 4 back up.
+    property int page: 0
+    readonly property bool dialogOpen: confirm.opened || support.opened || help.opened || quitAsk.opened
+    readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing
+    readonly property var pages: [
+        { icon: "write", title: qsTr("Write image"), subtitle: qsTr("Bootable sticks from ISO and IMG files: Linux, Windows, utilities.") },
+        { icon: "format", title: qsTr("Format"), subtitle: qsTr("Erase a drive and choose its file system.") },
+        { icon: "laptop", title: qsTr("macOS stick"), subtitle: qsTr("OpenCore installer sticks for Hackintosh.") },
+        { icon: "chip", title: qsTr("EFI & Kexts"), subtitle: qsTr("Mount EFI partitions and manage OpenCore kexts.") },
+        { icon: "backup", title: qsTr("Back up"), subtitle: qsTr("Save a whole drive as an image file.") }
+    ]
+
+    Shortcut { sequence: "?"; enabled: !win.typing || help.opened; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: win.close() }
+    Shortcut { sequence: "1"; enabled: !win.typing; onActivated: win.page = 0 }
+    Shortcut { sequence: "2"; enabled: !win.typing; onActivated: win.page = 1 }
+    Shortcut { sequence: "3"; enabled: !win.typing; onActivated: win.page = 2 }
+    Shortcut { sequence: "4"; enabled: !win.typing; onActivated: win.page = 3 }
+    Shortcut { sequence: "5"; enabled: !win.typing; onActivated: win.page = 4 }
+    Shortcut { sequence: "Ctrl+O"; enabled: !win.dialogOpen && !backend.busy; onActivated: { win.page = 0; backend.chooseImage() } }
+    Shortcut { sequence: "R"; enabled: !win.typing && !backend.busy; onActivated: backend.refreshDrives() }
+    Shortcut { sequence: "A"; enabled: !win.typing; onActivated: support.open() }
+    Shortcut { sequence: "Space"; enabled: !win.typing && !backend.busy; onActivated: win.startCurrent() }
+    Shortcut { sequence: "Escape"; enabled: backend.busy && !win.dialogOpen; onActivated: backend.cancel() }
+
+    // Closing mid-write asks first; the work itself would finish anyway.
+    onClosing: close => {
+        if (backend.busy && !quitAsk.confirmed) {
+            close.accepted = false
+            quitAsk.open()
+        }
+    }
+
+    function startCurrent() {
+        if (page === 0 && writePage.canStart)
+            writePage.start()
+        else if (page === 1 && formatPage.canStart)
+            formatPage.start()
+        else if (page === 2 && macPage.canStart)
+            macPage.start()
+        else if (page === 4 && backend.drives.length > 0)
+            backend.chooseBackupTarget()
+    }
+
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: win.rightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            // The sidebar: brand, the five tools, support and credits.
+            Rectangle {
+                Layout.preferredWidth: 250
+                Layout.fillHeight: true
+                color: theme.colors.dark_background || Qt.darker(theme.background, 1.2)
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 6
+
+                    RowLayout {
+                        spacing: 12
+                        Layout.bottomMargin: 18
+                        Layout.topMargin: 6
+                        Image {
+                            source: "qrc:/gcp-usb-tools.svg"
+                            sourceSize: Qt.size(96, 96)
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
+                        }
+                        ColumnLayout {
+                            spacing: 0
+                            Label {
+                                text: "GCP-USB-TOOLS"
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+                            Label {
+                                text: qsTr("Version %1").arg(appVersion)
+                                font.pixelSize: 11
+                                color: theme.colors.muted || theme.foreground
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: win.pages
+                        delegate: Rectangle {
+                            id: nav
+                            required property var modelData
+                            required property int index
+                            objectName: "nav" + index
+                            Layout.fillWidth: true
+                            implicitHeight: 44
+                            radius: Math.min(8, theme.radius)
+                            color: win.page === index ? (theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2))
+                                                      : (navHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent")
+                            HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: win.page = nav.index }
+                            Rectangle {
+                                visible: win.page === nav.index
+                                width: 3
+                                height: 22
+                                radius: 2
+                                color: theme.accent
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                            }
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 10
+                                spacing: 12
+                                AppIcon {
+                                    name: nav.modelData.icon
+                                    color: win.page === nav.index ? theme.accent : theme.foreground
+                                    Layout.preferredWidth: 20
+                                    Layout.preferredHeight: 20
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: nav.modelData.title
+                                    font.pixelSize: 14
+                                    font.bold: win.page === nav.index
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    text: nav.index + 1
+                                    font.pixelSize: 11
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                            }
+                        }
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    QuietButton {
+                        objectName: "supportButton"
+                        Layout.fillWidth: true
+                        text: qsTr("Support the project")
+                        iconName: "heart"
+                        onClicked: support.open()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 8
+                        text: qsTr("Developed by Bruno Albertini")
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                        color: theme.colors.muted || theme.foreground
+                    }
+                    Label {
+                        text: "<a href=\"https://www.gestaoculturalpro.com.br\">Gestão Cultural Pro ↗</a>"
+                        textFormat: Text.StyledText
+                        linkColor: theme.colors.magenta || theme.accent
+                        font.pixelSize: 12
+                        font.bold: true
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    }
+                }
+            }
+
+            // The tool on the right, its status below it.
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 28
+                    Layout.rightMargin: 28
+                    Layout.topMargin: 22
+                    Layout.bottomMargin: 8
+                    spacing: 2
+                    Label {
+                        objectName: "pageTitle"
+                        text: win.pages[win.page].title
+                        font.pixelSize: 24
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: win.pages[win.page].subtitle
+                        color: theme.colors.muted || theme.foreground
+                        elide: Text.ElideRight
+                    }
+                }
+
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: win.page
+
+                    Item {
+                        PageWrite {
+                            id: writePage
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                            onStart: confirm.ask(backend.windowsMode ? qsTr("Creating the Windows stick") : qsTr("Writing the image"),
+                                                 () => backend.writeImage(writePage.verify))
+                        }
+                    }
+                    Item {
+                        PageFormat {
+                            id: formatPage
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                            onStart: confirm.ask(qsTr("Formatting"), () => backend.formatDrive(formatPage.table, formatPage.fs, formatPage.label))
+                        }
+                    }
+                    Item {
+                        PageMac {
+                            id: macPage
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                            onStart: confirm.ask(qsTr("Creating the macOS stick"), () => backend.createMacUsb())
+                        }
+                    }
+                    Item {
+                        PageEfi {
+                            id: efiPage
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                        }
+                    }
+                    Item {
+                        PageBackup {
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                        }
+                    }
+                }
+
+                StatusBar {
+                    Layout.fillWidth: true
+                }
+            }
+        }
+    }
+
+    ConfirmErase { id: confirm }
+    SupportDialog { id: support }
+
+    Popup {
+        id: quitAsk
+        property bool confirmed: false
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection || theme.accent
+            radius: theme.radius
+        }
+        ColumnLayout {
+            implicitWidth: 420
+            spacing: 14
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("An operation is still running. Close the window and let it finish in the background?")
+                wrapMode: Text.Wrap
+                font.pixelSize: 15
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                QuietButton {
+                    text: qsTr("Keep open")
+                    onClicked: quitAsk.close()
+                }
+                AccentButton {
+                    text: qsTr("Close window")
+                    onClicked: {
+                        quitAsk.confirmed = true
+                        quitAsk.close()
+                        win.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: help
+        objectName: "help"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection || theme.accent
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            spacing: 8
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                text: qsTr("Keyboard shortcuts")
+                font.pixelSize: 18
+                font.bold: true
+                Layout.bottomMargin: 6
+            }
+            Repeater {
+                model: [
+                    { keys: "1 – 5", action: qsTr("Go to a tool") },
+                    { keys: "Ctrl+O", action: qsTr("Choose an image") },
+                    { keys: "Space", action: qsTr("Start the current tool") },
+                    { keys: "Esc", action: qsTr("Cancel the running operation") },
+                    { keys: "R", action: qsTr("Read the drives again") },
+                    { keys: "A", action: qsTr("Support the project") },
+                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
+                    { keys: "Q", action: qsTr("Quit") }
+                ]
+                delegate: RowLayout {
+                    required property var modelData
+                    spacing: 24
+                    Label {
+                        Layout.preferredWidth: 80
+                        text: modelData.keys
+                        color: theme.accent
+                        font.bold: true
+                    }
+                    Label { text: modelData.action }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,313 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+// EFI partitions and the OpenCore EFI on one of them: kexts in load order,
+// boot arguments, a health check and dated backups of config.plist.
+ColumnLayout {
+    id: page
+    spacing: 14
+    readonly property bool typing: bootArgsField.activeFocus
+    readonly property bool open: efi.efi !== ""
+
+    PanelCard {
+        Layout.fillWidth: true
+        title: qsTr("EFI partitions")
+        subtitle: backend.efiPartitions.length === 0 ? qsTr("No EFI partition found on the drives.") : ""
+
+        Repeater {
+            model: backend.efiPartitions
+            delegate: RowLayout {
+                id: partRow
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 12
+                AppIcon {
+                    name: "chip"
+                    color: partRow.modelData.mountpoint ? theme.accent : (theme.colors.muted || theme.foreground)
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Label {
+                        Layout.fillWidth: true
+                        text: partRow.modelData.model + "  ·  " + partRow.modelData.path
+                              + (partRow.modelData.label ? "  ·  " + partRow.modelData.label : "")
+                        elide: Text.ElideRight
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: (partRow.modelData.mountpoint ? qsTr("Mounted at %1").arg(partRow.modelData.mountpoint) : qsTr("Not mounted"))
+                              + "  ·  " + backend.formatSize(partRow.modelData.size)
+                              + (partRow.modelData.system ? "  ·  " + qsTr("system disk") : "")
+                        elide: Text.ElideRight
+                        color: theme.colors.muted || theme.foreground
+                        font.pixelSize: 12
+                    }
+                }
+                QuietButton {
+                    visible: partRow.modelData.mountpoint !== ""
+                    text: qsTr("Open")
+                    iconName: "folder"
+                    onClicked: efi.open(partRow.modelData.mountpoint)
+                }
+                QuietButton {
+                    visible: partRow.modelData.mountpoint !== "" && !partRow.modelData.system
+                    text: qsTr("Unmount")
+                    iconName: "eject"
+                    onClicked: {
+                        if (efi.efi.indexOf(partRow.modelData.mountpoint) === 0)
+                            efi.close()
+                        backend.unmountPartition(partRow.modelData.path)
+                    }
+                }
+                QuietButton {
+                    visible: partRow.modelData.mountpoint === ""
+                    text: qsTr("Mount and open")
+                    iconName: "chip"
+                    onClicked: backend.mountPartition(partRow.modelData.path)
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            QuietButton {
+                objectName: "openEfiFolder"
+                text: qsTr("Open an EFI folder…")
+                iconName: "folder"
+                onClicked: efi.chooseFolder()
+            }
+        }
+    }
+
+    // What the last change did, in a band that stays until the next one.
+    Rectangle {
+        Layout.fillWidth: true
+        visible: efi.message !== ""
+        implicitHeight: messageLabel.implicitHeight + 20
+        radius: Math.min(6, theme.radius)
+        color: Qt.rgba(messageColor.r, messageColor.g, messageColor.b, 0.14)
+        border.color: messageColor
+        readonly property color messageColor: efi.messageIsError ? (theme.colors.red || "#e06c75") : (theme.colors.green || theme.accent)
+        Label {
+            id: messageLabel
+            anchors.fill: parent
+            anchors.margins: 10
+            text: efi.message
+            wrapMode: Text.Wrap
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: page.open
+        spacing: 14
+
+        PanelCard {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredWidth: 3
+            title: qsTr("Kexts, in load order")
+            subtitle: efi.efi
+
+            ListView {
+                id: kextList
+                objectName: "kextList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 160
+                clip: true
+                model: efi.kexts
+                spacing: 2
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Rectangle {
+                    id: kextRow
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    height: 40
+                    radius: Math.min(4, theme.radius)
+                    color: hover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05) : "transparent"
+                    HoverHandler { id: hover }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: kextRow.modelData.plugin ? 30 : 6
+                        anchors.rightMargin: 6
+                        spacing: 6
+                        Label {
+                            text: (kextRow.index + 1) + "."
+                            color: theme.colors.muted || theme.foreground
+                            font.pixelSize: 12
+                            Layout.preferredWidth: 26
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: kextRow.modelData.name
+                            elide: Text.ElideRight
+                            opacity: kextRow.modelData.enabled ? 1 : 0.5
+                            font.bold: !kextRow.modelData.plugin
+                        }
+                        Label {
+                            visible: !kextRow.modelData.present
+                            text: qsTr("missing")
+                            color: theme.colors.red || "#e06c75"
+                            font.pixelSize: 12
+                        }
+                        Switch {
+                            checked: kextRow.modelData.enabled
+                            onToggled: efi.setKextEnabled(kextRow.index, checked)
+                        }
+                        QuietButton {
+                            iconName: "up"
+                            enabled: kextRow.index > 0
+                            onClicked: efi.moveKext(kextRow.index, -1)
+                        }
+                        QuietButton {
+                            iconName: "down"
+                            enabled: kextRow.index < kextList.count - 1
+                            onClicked: efi.moveKext(kextRow.index, 1)
+                        }
+                        QuietButton {
+                            iconName: "trash"
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Remove")
+                            onClicked: efi.removeKext(kextRow.index)
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("A new kext is placed after the kexts it depends on (Lilu, VirtualSMC).")
+                    wrapMode: Text.Wrap
+                    color: theme.colors.muted || theme.foreground
+                    font.pixelSize: 12
+                }
+                AccentButton {
+                    objectName: "addKext"
+                    text: qsTr("Add kext…")
+                    iconName: "plus"
+                    onClicked: efi.chooseKext()
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredWidth: 2
+            spacing: 14
+
+            PanelCard {
+                Layout.fillWidth: true
+                title: qsTr("Boot")
+                subtitle: efi.product ? qsTr("SMBIOS: %1").arg(efi.product) : ""
+                Label { text: qsTr("Boot arguments (boot-args)") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField {
+                        id: bootArgsField
+                        objectName: "bootArgsField"
+                        Layout.fillWidth: true
+                        text: efi.bootArgs
+                        font.family: "monospace"
+                        selectByMouse: true
+                        Material.roundedScale: theme.radius
+                    }
+                    QuietButton {
+                        text: qsTr("Save")
+                        iconName: "check"
+                        enabled: bootArgsField.text !== efi.bootArgs
+                        onClicked: efi.saveBootArgs(bootArgsField.text)
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Add -v to see what macOS is doing while it starts.")
+                    wrapMode: Text.Wrap
+                    color: theme.colors.muted || theme.foreground
+                    font.pixelSize: 12
+                }
+            }
+
+            PanelCard {
+                Layout.fillWidth: true
+                title: qsTr("Health check")
+                RowLayout {
+                    visible: efi.problems.length === 0
+                    AppIcon {
+                        name: "check"
+                        color: theme.colors.green || theme.accent
+                        Layout.preferredWidth: 18
+                        Layout.preferredHeight: 18
+                    }
+                    Label { text: qsTr("No problems found") }
+                }
+                Repeater {
+                    model: efi.problems
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        AppIcon {
+                            name: "warning"
+                            color: theme.colors.yellow || theme.foreground
+                            Layout.preferredWidth: 16
+                            Layout.preferredHeight: 16
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.text
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+            }
+
+            PanelCard {
+                Layout.fillWidth: true
+                title: qsTr("Backups of config.plist")
+                subtitle: efi.backups.length === 0 ? qsTr("A dated copy is kept before every change.") : ""
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: efi.backups.length > 0
+                    ComboBox {
+                        id: backupBox
+                        Layout.fillWidth: true
+                        model: efi.backups
+                        Material.roundedScale: theme.radius
+                    }
+                    QuietButton {
+                        text: qsTr("Restore")
+                        onClicked: efi.restoreBackup(backupBox.currentText)
+                    }
+                }
+                RowLayout {
+                    QuietButton {
+                        text: qsTr("Show in Files")
+                        iconName: "external"
+                        onClicked: backend.openFolder(efi.efi + "/OC")
+                    }
+                    QuietButton {
+                        text: qsTr("Close")
+                        onClicked: efi.close()
+                    }
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+    }
+
+    Item {
+        Layout.fillHeight: true
+        visible: !page.open
+    }
+}

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=GCP-USB-TOOLS
+GenericName=Bootable USB and disk tools
+GenericName[pt]=Pendrives inicializáveis e discos
+GenericName[pt_BR]=Pendrives inicializáveis e discos
+Comment=Write boot images, format drives, build macOS sticks and manage OpenCore EFIs
+Comment[pt]=Grava imagens inicializáveis, formata discos, cria pendrives macOS e gerencia EFIs OpenCore
+Comment[pt_BR]=Grava imagens inicializáveis, formata discos, cria pendrives macOS e gerencia EFIs OpenCore
+Exec=gcp-usb-tools %f
+Icon=gcp-usb-tools
+Terminal=false
+Categories=Utility;
+Keywords=usb;iso;rufus;boot;format;pendrive;hackintosh;opencore;efi;kext;
+MimeType=application/x-iso9660-image;application/x-cd-image;application/x-raw-disk-image;application/vnd.efi.img;
+StartupWMClass=gcp-usb-tools

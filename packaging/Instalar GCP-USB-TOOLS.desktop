@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Instalar GCP-USB-TOOLS
+Comment=Clique duas vezes para instalar o GCP-USB-TOOLS nos seus apps
+Icon=system-software-install
+Exec=sh -c "cd \\"\\$(dirname \\"\\$1\\")\\" && exec ./instalar.sh" sh %k
+Terminal=false
