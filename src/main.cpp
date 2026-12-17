@@ -99,6 +99,10 @@ int main(int argc, char *argv[]) {
     // press the keys in OMARCHY_LOOK_KEYS through the window's Shortcuts,
     // save it once it has settled, and quit.
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
+        // So a screenshot can show an enabled primary button, the harness may
+        // reveal the internal disks (never the live app's default).
+        if (qEnvironmentVariableIsSet("OMARCHY_LOOK_INTERNAL"))
+            backend.setShowInternal(true);
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
