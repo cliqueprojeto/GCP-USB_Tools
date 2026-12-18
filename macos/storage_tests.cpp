@@ -80,8 +80,8 @@ private slots:
         const auto error = mountImage(path, volumes);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         const bool readOnly = QStorageInfo(volumes.first()).isReadOnly();
-        const auto detached = execute("/usr/bin/hdiutil", {"detach", volumes.first()});
-        QVERIFY2(detached.error.isEmpty(), qPrintable(detached.error));
+        const auto detached = unmountImage(path);
+        QVERIFY2(detached.isEmpty(), qPrintable(detached));
         QVERIFY(readOnly);
     }
 #endif

@@ -106,4 +106,23 @@ QString mountImage(const QString &path, QStringList &folders, const Command &run
     return folders.isEmpty() ? QStringLiteral("Imagem anexada sem volume acessível no Finder.") : QString();
 }
 
+
+QString unmountImage(const QString &path, const Command &run) {
+    QString error;
+    const auto info = dictionary(run("/usr/bin/hdiutil", {"info", "-plist"}), error);
+    if (!error.isEmpty())
+        return error;
+    const auto target = QFileInfo(path).canonicalFilePath();
+    for (const auto &value : info.value("images").toList()) {
+        const auto image = value.toMap();
+        if (target.isEmpty() || QFileInfo(image.value("image-path").toString()).canonicalFilePath() != target)
+            continue;
+        for (const auto &entry : image.value("system-entities").toList()) {
+            const auto device = entry.toMap().value("dev-entry").toString();
+            if (QRegularExpression("^/dev/disk[0-9]+$").match(device).hasMatch())
+                return run("/usr/bin/hdiutil", {"detach", device}).error;
+        }
+    }
+    return "A imagem não está montada.";
+}
 }

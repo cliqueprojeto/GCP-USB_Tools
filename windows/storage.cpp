@@ -94,4 +94,12 @@ QString mountImage(const QString &path, QStringList &folders, const Command &run
     }
     return folders.isEmpty() ? QStringLiteral("A imagem não recebeu uma letra de unidade.") : QString();
 }
+
+QString unmountImage(const QString &path, const Command &run) {
+    const QString encoded = QString::fromLatin1(QDir::toNativeSeparators(path).toUtf8().toBase64());
+    return powershell(QString(R"(
+        $path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%1'))
+        Dismount-DiskImage -ImagePath $path
+    )").arg(encoded), run).error;
+}
 }

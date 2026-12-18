@@ -5,6 +5,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFutureWatcher>
 #include <QGroupBox>
 #include <QLabel>
@@ -66,10 +67,12 @@ int main(int argc, char **argv) {
     choose->setShortcut(QKeySequence::Open);
     auto *hash = new QPushButton("Calcular SHA-256");
     auto *mount = new QPushButton("Montar somente para leitura");
+    auto *unmount = new QPushButton("Desmontar");
     buttons->addWidget(choose);
     buttons->addStretch();
     buttons->addWidget(hash);
     buttons->addWidget(mount);
+    buttons->addWidget(unmount);
     auto *status = new QLabel;
     status->setWordWrap(true);
     status->setTextFormat(Qt::PlainText);
@@ -87,7 +90,13 @@ int main(int argc, char **argv) {
         remove->setEnabled(row >= 0);
         open->setEnabled(row >= 0 && !disks.at(row).volumes.isEmpty());
         hash->setEnabled(!path.isEmpty());
-        mount->setEnabled(!path.isEmpty());
+        bool supported = !path.isEmpty();
+#ifdef Q_OS_WIN
+        const QString suffix = QFileInfo(path).suffix().toLower();
+        supported = suffix == "iso" || suffix == "vhd" || suffix == "vhdx";
+#endif
+        mount->setEnabled(supported);
+        unmount->setEnabled(supported);
     };
     QObject::connect(list, &QListWidget::currentRowChanged, &window, updateButtons);
     bool reloadDisks = false;
@@ -178,6 +187,15 @@ int main(int argc, char **argv) {
         });
     });
     updateButtons();
+    QObject::connect(unmount, &QPushButton::clicked, &window, [&] {
+        start("Desmontando imagem…", [path] {
+            Response result;
+            result.message = unmountImage(path);
+            if (result.message.isEmpty())
+                result.message = "Imagem desmontada.";
+            return result;
+        });
+    });
     window.show();
     refresh->click();
     return app.exec();
