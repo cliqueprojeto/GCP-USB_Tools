@@ -37,7 +37,8 @@ int main(int argc, char *argv[]) {
         return Helper::run(app.arguments().mid(2));
     }
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "--help") == 0)) {
-        std::puts("gcp-usb-tools 1.0.0 — Bruno Albertini | Gestão Cultural Pro\n"
+        // Keep this version in step with setApplicationVersion below.
+        std::puts("gcp-usb-tools 1.0.1 — Bruno Albertini | Gestão Cultural Pro\n"
                   "Usage: gcp-usb-tools [--write | --mount | --extract | --hash] [image]\n"
                   "  --write       open the image on the Write page\n"
                   "  --mount       mount the image read-only and open it in Files\n"
