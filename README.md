@@ -6,7 +6,7 @@
 
 [![Licença: GPL v3](https://img.shields.io/badge/Licença-GPLv3-blue.svg)](LICENSE)
 [![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.1-green.svg)](../../releases/latest)
-[![Plataforma: Linux](https://img.shields.io/badge/plataforma-Linux-orange.svg)](#instalação)
+[![Plataformas](https://img.shields.io/badge/plataformas-Linux%20%7C%20macOS%20%7C%20Windows-blue.svg)](#instalação)
 
 ![Gravar imagem](docs/screenshots/01-gravar.png)
 
@@ -16,9 +16,18 @@
 
 ## O que ele faz
 
-Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um pendrive que parou de montar — e até preparar a instalação do macOS num PC (Hackintosh). Tudo numa janela só, guiada pelo teclado, sem linha de comando e sem susto: **o disco do sistema em uso nunca aparece** na lista, então você não apaga o lugar errado.
+Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um pendrive que parou de montar — e até preparar a instalação do macOS num PC (Hackintosh). O aplicativo filtra o disco do sistema na seleção do destino. Confira a unidade escolhida antes de gravar.
 
-## Funcionalidades
+## Prévia 1.1.0 para macOS e Windows
+
+Selecione um disco externo para gravar uma imagem bruta, formatar em exFAT ou FAT32 com GPT, fazer backup ou recuperar dados. Para clonar, selecione **primeiro o destino**, clique em **Clonar para cá** e escolha a origem. Confira o modelo, a capacidade e o identificador antes de confirmar. Gravação, formatação e clonagem apagam dados no destino.
+
+- **Gravar imagem** copia setores de IMG, RAW, BIN, DD ou ISO. A imagem precisa ser inicializável por cópia direta para dar boot. Descompacte a imagem antes de gravar. O aplicativo relê o destino para comparar o SHA-256.
+- **Backup** salva um novo arquivo IMG em outra unidade. **Recuperar imagem** tenta ler novamente blocos com falhas, preenche trechos irrecuperáveis com zeros e registra posição e tamanho em bytes em um CSV. Arquivos com extensão `.partial` indicam uma cópia incompleta.
+- **Montar EFI** procura a partição EFI do disco externo. Em **OpenCore e kexts**, abra a pasta EFI para conferir referências, organizar kexts, editar boot-args ou restaurar uma cópia do config.plist.
+- **Criar EFI Intel** baixa OpenCore e prepara uma EFI em uma pasta vazia, conforme o perfil do PC Intel escolhido. Confira GPU, áudio, rede e portas USB do computador de destino antes de iniciar. **Diagnóstico de hardware** consulta os componentes da máquina atual.
+
+## Funcionalidades da edição Linux
 
 | | Recurso | Para que serve |
 |---|---|---|
@@ -42,10 +51,21 @@ Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um p
 
 ## Instalação
 
-> **Plataforma:** aplicativo **nativo de Linux**. Ele usa os recursos de disco do sistema (udisks, polkit), então **não roda em Windows nem em macOS**.
+### macOS e Windows
+
+Escolha o instalador da **[prévia 1.1.0-rc.1](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/tag/v1.1.0-rc.1)** para o seu computador. A versão estável 1.0.1 é exclusiva do Linux.
+
+- **[Mac Intel](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0-rc.1/GCP-USB-TOOLS-macOS-x86_64.dmg)** — abra o DMG x86_64 e arraste o aplicativo para Aplicativos.
+- **[Mac com chip Apple](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0-rc.1/GCP-USB-TOOLS-macOS-arm64.dmg)** — use o DMG arm64. Os dois pacotes para Mac usam assinatura local de desenvolvimento e ainda dependem de notarização para distribuição pública.
+- **[Windows x64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0-rc.1/GCP-USB-TOOLS-Windows-x64-Setup.exe)** — abra o instalador Setup.exe e siga o assistente. A instalação vale para o usuário atual.
+
+O instalador Windows ainda não tem assinatura comercial. O sistema solicita autorização administrativa nas operações de disco. As edições de desenvolvimento precisam de validação em mídia física. Use discos descartáveis para testar.
+
+### Linux
+
 > Requisitos: um Linux recente com **Qt 6**, **udisks2** e **polkit** (presentes na maioria das distribuições).
 
-1. Baixe o pacote mais recente em **[Releases](../../releases/latest)**: `gcp-usb-tools-<versão>-linux-x86_64.tar.gz`.
+1. Baixe a [versão estável](../../releases/latest) ou a [prévia 1.1.0-rc.1 para Linux x86_64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0-rc.1/gcp-usb-tools-1.1.0-rc.1-linux-x86_64.tar.gz).
 2. Extraia e rode o instalador:
    ```bash
    tar -xf gcp-usb-tools-*-linux-x86_64.tar.gz
@@ -58,26 +78,26 @@ Para remover: `./desinstalar.sh` (ou o atalho de desinstalação no menu).
 
 ## Atualizações
 
-**O aplicativo se atualiza sozinho.** Ao abrir, ele verifica se há uma versão nova e, se houver, mostra um aviso no topo: um clique em **"Atualizar agora"** baixa, confere a integridade (SHA‑256) e instala por cima — **sem desinstalar e sem terminal**. Depois é só **"Reiniciar agora"**. Você também pode checar quando quiser em **"Verificar atualizações"**, ao lado da versão.
+Ao abrir, o aplicativo consulta a versão estável do GitHub. Você também pode clicar em **Verificar atualizações**. Quando há uma versão nova para o sistema, o aplicativo oferece o download, confere a integridade do pacote e instala a atualização. No Linux, clique em **Reiniciar agora** ao terminar. No Windows e no macOS, o aplicativo reinicia após a atualização.
 
-As versões também ficam disponíveis em **[Releases](../../releases/latest)** para instalação manual.
+A prévia 1.1.0-rc.1 está disponível para instalação manual. Quem usa a 1.0.1 continua no canal estável.
 
 ![Aviso de atualização](docs/screenshots/05-atualizacao.png)
 
 ## Privacidade e segurança
 
-- O **disco do sistema em uso nunca é mostrado** — impossível apagar por engano.
-- Toda operação que mexe no disco pede autorização do sistema (polkit); nada roda escondido como administrador.
-- Seus **originais nunca são alterados**: imagens e arquivos são apenas lidos.
-- O app **segue o tema e o idioma do seu desktop**, claro ou escuro, automaticamente.
+- A seleção de destino exclui o disco identificado como disco do sistema.
+- Operações de escrita no disco pedem autorização do sistema; nada roda escondido como administrador.
+- A montagem de imagens usa o modo somente leitura. O editor de EFI guarda uma cópia de config.plist antes de gravar mudanças.
+- A edição Linux **segue o tema e o idioma do seu desktop**, claro ou escuro, automaticamente.
 
 ## Plataformas
 
 | Sistema | Situação |
 |---|---|
 | 🐧 **Linux (x86_64)** | ✅ Suportado |
-| 🪟 Windows | ❌ Não suportado (o núcleo depende de recursos exclusivos do Linux) |
-| 🍏 macOS | ❌ Não suportado |
+| Windows x64 | Prévia 1.1.0 |
+| macOS Intel e Apple Silicon | Prévia 1.1.0 |
 
 ## Licença
 
