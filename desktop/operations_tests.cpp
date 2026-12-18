@@ -9,6 +9,8 @@ class OperationsTests : public QObject {
     Q_OBJECT
 private slots:
     void platformUpdate() {
+        QVERIFY(Updater::isNewer("1.1.0-rc.1", "1.1.0"));
+        QVERIFY(!Updater::isNewer("1.1.0-rc.1", "1.0.1"));
         const auto release = Updater::parseLatest(R"({"tag_name":"v2.0.0","assets":[
           {"name":"GCP-USB-TOOLS-Windows-x64-Setup.exe","browser_download_url":"win"},
           {"name":"GCP-USB-TOOLS-macOS-arm64.dmg","browser_download_url":"arm"},

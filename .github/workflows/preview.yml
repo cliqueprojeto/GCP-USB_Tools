@@ -1,0 +1,71 @@
+name: Pacotes de prévia
+on:
+  push:
+    branches: ['preview/v*-rc.*']
+permissions:
+  contents: read
+jobs:
+  macos:
+    uses: ./.github/workflows/macos.yml
+  windows:
+    uses: ./.github/workflows/windows.yml
+  linux:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Instalar Qt e ferramentas de compilação
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates build-essential cmake \
+            qt6-base-dev qt6-declarative-dev qt6-svg-plugins qt6-qpa-plugins \
+            qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-effects \
+            qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtquick \
+            qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtqml \
+            fonts-dejavu-core dbus dbus-daemon curl zip unzip locales
+      - uses: actions/checkout@v5
+      - name: Compilar, testar e empacotar
+        shell: bash
+        run: |
+          set -euo pipefail
+          localedef -i en_US -f UTF-8 en_US.UTF-8
+          useradd -m tester
+          chown -R tester .
+          su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/package' 2>&1 | tee package.log || {
+            grep -E 'FAIL!|error:|QFATAL|not installed' package.log | head -8 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          }
+          cd dist
+          sha256sum -c *.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GCP-USB-TOOLS-Linux-x64
+          path: dist/*.tar.gz*
+          if-no-files-found: error
+  draft:
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Anexar os quatro pacotes ao rascunho
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#preview/}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          test "$(gh release view "$tag" --json isDraft,isPrerelease --jq '.isDraft and .isPrerelease')" = true
+          linux="gcp-usb-tools-${tag#v}-linux-x86_64.tar.gz"
+          packages=("$linux" GCP-USB-TOOLS-macOS-{x86_64,arm64}.dmg GCP-USB-TOOLS-Windows-x64-Setup.exe)
+          sha256sum -c *.sha256
+          sha256sum "${packages[@]}" > SHA256SUMS
+          gh release upload "$tag" "${packages[@]}" "$linux.sha256" SHA256SUMS

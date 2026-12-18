@@ -38,7 +38,7 @@ int main(int argc, char *argv[]) {
     }
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "--help") == 0)) {
         // Keep this version in step with setApplicationVersion below.
-        std::puts("gcp-usb-tools 1.0.1 — Bruno Albertini | Gestão Cultural Pro\n"
+        std::puts("gcp-usb-tools 1.1.0-rc.1 — Bruno Albertini | Gestão Cultural Pro\n"
                   "Usage: gcp-usb-tools [--write | --mount | --extract | --hash] [image]\n"
                   "  --write       open the image on the Write page\n"
                   "  --mount       mount the image read-only and open it in Files\n"
@@ -98,7 +98,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("gcp-usb-tools");
-    app.setApplicationVersion("1.0.1");
+    app.setApplicationVersion("1.1.0-rc.1");
     app.setOrganizationName("Gestão Cultural Pro");
 
     // Matches the window to gcp-usb-tools.desktop, so the compositor (Wayland

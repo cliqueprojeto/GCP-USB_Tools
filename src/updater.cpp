@@ -198,7 +198,8 @@ bool Updater::isNewer(const QString &current, const QString &candidate) {
         if (x != y)
             return y > x;
     }
-    return false;
+    // A stable release supersedes a candidate with the same numeric version.
+    return current.section('+', 0, 0).contains('-') && !candidate.section('+', 0, 0).contains('-');
 }
 
 Updater::Latest Updater::parseLatest(const QByteArray &json) {
@@ -258,7 +259,7 @@ void Updater::startCheck(bool manual) {
         const Latest latest = parseLatest(httpGet(apiUrl));
         QMetaObject::invokeMethod(this, [this, latest] {
             m_busy = false;
-            if (latest.version.isEmpty() || latest.tarUrl.isEmpty()) {
+            if (latest.version.isEmpty() || (isNewer(m_current, latest.version) && latest.tarUrl.isEmpty())) {
                 m_error = tr("Could not check for updates. Try again later.");
                 set(Failed);
                 return;

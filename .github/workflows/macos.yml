@@ -1,5 +1,6 @@
 name: macOS development build
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [port/macos-intel]
