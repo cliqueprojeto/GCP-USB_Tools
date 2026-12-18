@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -149,11 +150,16 @@ QVariantMap HackMatch::evaluate(const QVariantMap &scan, const QVariantMap &db) 
         cpuLine.insert("maxMacos", cpuEntry.value("maxMacos"));
         cpuLine.insert("note", cpuEntry.value("notes"));
     }
-    if (cpu.value("vendor").toString() == "amd") {
+    const bool amd = cpu.value("vendor").toString() == "amd";
+    if (amd) {
         addKext(&kexts, &seenKexts, kextDb, "AppleMCEReporterDisabler", "AMD");
         addKext(&kexts, &seenKexts, kextDb, "AmdTscSync", "AMD");
         addKext(&kexts, &seenKexts, kextDb, "CpuTopologyRebuild", "AMD");
         addKext(&kexts, &seenKexts, kextDb, "RestrictEvents", "AMD");
+        // AMD CPUs don't have a Dortania Intel platform; they use their own
+        // quirk/ACPI/patch set, named amd-zen or amd-zen-laptop in the base.
+        if (config.isEmpty() && !cpuEntry.isEmpty())
+            config = laptop ? "amd-zen-laptop" : "amd-zen";
     }
     components << cpuLine;
 
@@ -224,6 +230,7 @@ QVariantMap HackMatch::evaluate(const QVariantMap &scan, const QVariantMap &db) 
     network("wifi", "wifi");
     network("ethernet", "ethernet");
 
+    int audioLayout = 0;
     for (const QVariant &value : scan.value("audio").toList()) {
         const QVariantMap audio = value.toMap();
         QVariantMap entry;
@@ -234,6 +241,10 @@ QVariantMap HackMatch::evaluate(const QVariantMap &scan, const QVariantMap &db) 
             components << component("audio", audio.value("full").toString().isEmpty() ? audio.value("codec").toString() : audio.value("full").toString(),
                                    audio.value("id").toString(), entry.isEmpty() ? "partial" : "kext", entry);
             addKext(&kexts, &seenKexts, kextDb, "AppleALC", "audio");
+            // The first known layout-id for the codec; alcid= sets it in NVRAM.
+            const QVariantList layouts = entry.value("layouts").toList();
+            if (audioLayout == 0 && !layouts.isEmpty())
+                audioLayout = layouts.first().toInt();
         }
     }
 
@@ -272,7 +283,21 @@ QVariantMap HackMatch::evaluate(const QVariantMap &scan, const QVariantMap &db) 
             : QObject::tr("Compatible, with a few things to know (Wi-Fi or graphics). See the notes below.");
     }
 
-    return {{"machine", QVariantMap{{"type", machine.value("type")}, {"product", machine.value("product")}}},
+    // Boot arguments for the platform, with the detected audio layout folded
+    // into alcid= so sound works without the user editing anything.
+    const QVariantMap quirks = db.value("quirks").toMap();
+    QString bootArgs = quirks.value(config).toMap().value("bootArgs").toString();
+    if (bootArgs.isEmpty())
+        bootArgs = QStringLiteral("-v keepsyms=1 debug=0x100");
+    if (audioLayout > 0) {
+        static const QRegularExpression alcid(QStringLiteral("alcid=\\d+"));
+        if (bootArgs.contains(alcid))
+            bootArgs.replace(alcid, QStringLiteral("alcid=%1").arg(audioLayout));
+        else
+            bootArgs += QStringLiteral(" alcid=%1").arg(audioLayout);
+    }
+
+    return {{"machine", QVariantMap{{"type", machine.value("type")}, {"product", machine.value("product")}, {"board", machine.value("board")}}},
             {"cpu", cpuLine},
             {"components", components},
             {"blockers", blockers},
@@ -280,6 +305,10 @@ QVariantMap HackMatch::evaluate(const QVariantMap &scan, const QVariantMap &db) 
             {"maxMacos", maxMacos},
             {"smbios", smbios},
             {"config", config},
+            {"bootArgs", bootArgs},
+            {"audioLayout", audioLayout},
+            {"amd", amd},
+            {"cores", cpu.value("cores")},
             {"verdict", verdict},
             {"verdictText", verdictText}};
 }
