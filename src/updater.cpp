@@ -74,7 +74,7 @@ QString performUpdate(const QString &tarUrl, const QString &shaUrl, qint64 tarSi
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     if (!tarUrl.startsWith("https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/")
         || !QRegularExpression("^sha256:[0-9a-f]{64}$").match(shaUrl).hasMatch())
-        return QObject::tr("Não foi possível autenticar o pacote da atualização.");
+        return QStringLiteral("Não foi possível autenticar o pacote da atualização.");
 #ifdef Q_OS_WIN
     const auto package = tmp.filePath("setup.exe");
 #else
@@ -82,38 +82,38 @@ QString performUpdate(const QString &tarUrl, const QString &shaUrl, qint64 tarSi
 #endif
     if (!downloadFile(tarUrl, package, tarSize, progress)
         || QFileInfo(package).size() != tarSize || sha256Of(package) != shaUrl.mid(7))
-        return QObject::tr("Falha ao baixar ou verificar a atualização.");
+        return QStringLiteral("Falha ao baixar ou verificar a atualização.");
 #ifdef Q_OS_WIN
     if (!QProcess::startDetached(package, {"/SILENT", "/NORESTART", "/GCPUPDATE=1"}))
-        return QObject::tr("Não foi possível abrir o instalador.");
+        return QStringLiteral("Não foi possível abrir o instalador.");
     tmp.setAutoRemove(false);
 #else
     QDir appDir(QCoreApplication::applicationDirPath());
     if (!appDir.cdUp() || !appDir.cdUp() || !appDir.dirName().endsWith(".app"))
-        return QObject::tr("Instale o aplicativo em Aplicativos para atualizar.");
+        return QStringLiteral("Instale o aplicativo em Aplicativos para atualizar.");
     const auto target = appDir.absolutePath();
     appDir.cdUp();
     QTemporaryDir stage(appDir.filePath(".gcp-update-XXXXXX"));
     if (!stage.isValid())
-        return QObject::tr("Sem permissão para atualizar nesta pasta.");
+        return QStringLiteral("Sem permissão para atualizar nesta pasta.");
     const auto mount = tmp.filePath("mounted");
     if (QProcess::execute("/usr/bin/hdiutil", {"attach", "-readonly", "-nobrowse", "-mountpoint", mount, package}) != 0)
-        return QObject::tr("Não foi possível montar a atualização.");
+        return QStringLiteral("Não foi possível montar a atualização.");
     const auto next = stage.filePath("new.app");
     const auto old = stage.filePath("previous.app");
     const int copied = QProcess::execute("/usr/bin/ditto", {mount + "/GCP-USB-TOOLS.app", next});
     QProcess::execute("/usr/bin/hdiutil", {"detach", mount});
     if (copied != 0 || !QFileInfo(next + "/Contents/MacOS/gcp-usb-tools").isExecutable()
         || QProcess::execute("/usr/bin/codesign", {"--verify", "--deep", "--strict", next}) != 0)
-        return QObject::tr("Falha ao validar o aplicativo baixado.");
+        return QStringLiteral("Falha ao validar o aplicativo baixado.");
     if (!QDir().rename(target, old))
-        return QObject::tr("Não foi possível substituir o aplicativo.");
+        return QStringLiteral("Não foi possível substituir o aplicativo.");
     if (!QDir().rename(next, target)) {
         if (!QDir().rename(old, target)) {
             stage.setAutoRemove(false);
-            return QObject::tr("Restaure o aplicativo anterior em %1").arg(old);
+            return QStringLiteral("Restaure o aplicativo anterior em %1").arg(old);
         }
-        return QObject::tr("A versão anterior foi restaurada.");
+        return QStringLiteral("A versão anterior foi restaurada.");
     }
 #endif
     return {};

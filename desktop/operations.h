@@ -1,6 +1,7 @@
 #pragma once
 #include "storage.h"
 #include <QIODevice>
+#include <QFile>
 
 namespace DesktopStorage {
 struct Job {
@@ -19,6 +20,7 @@ QString hardwareReport();
 QString formatExternal(const Disk &disk, const QString &format);
 QString mountEfi(const Disk &disk);
 QString prepareDisk(const Disk &disk);
+bool openDevice(QFile &file, const Disk &disk, bool writable);
 QString nativePath(const Disk &disk);
 Result runLong(const QString &program, const QStringList &args);
 }

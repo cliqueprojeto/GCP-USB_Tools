@@ -413,6 +413,7 @@
   "system in use": "sistema em uso",
   "you add": "você adiciona",
   "Could not prepare a place for the download.": "Não foi possível preparar um lugar para o download.",
+  "The update checksum is unavailable.": "A soma de verificação da atualização está indisponível.",
   "The downloaded file failed its integrity check. Nothing was changed.": "O arquivo baixado falhou na verificação de integridade. Nada foi alterado.",
   "The update package could not be opened.": "Não foi possível abrir o pacote de atualização.",
   "The update package is missing its installer.": "Falta o instalador no pacote de atualização.",

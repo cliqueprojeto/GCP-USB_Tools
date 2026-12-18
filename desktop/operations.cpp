@@ -163,7 +163,7 @@ public:
 };
 #endif
 
-static bool openDevice(QFile &file, const Disk &disk, bool writable) {
+bool openDevice(QFile &file, const Disk &disk, bool writable) {
     const auto mode = (writable ? QIODevice::ReadWrite : QIODevice::ReadOnly)
         | QIODevice::Unbuffered | QIODevice::ExistingOnly;
 #ifdef Q_OS_WIN

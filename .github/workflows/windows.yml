@@ -25,6 +25,13 @@ jobs:
             exit 1
           }
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Test disposable VHD
+        run: |
+          build/windows/Release/virtual_disk_test.exe 2>&1 | Tee-Object disk.log
+          if ($LASTEXITCODE) {
+            Get-Content disk.log -Tail 7 | ForEach-Object { Write-Output "::error::$_" }
+            exit 1
+          }
       - name: Package the application
         run: |
           New-Item -ItemType Directory build/stage

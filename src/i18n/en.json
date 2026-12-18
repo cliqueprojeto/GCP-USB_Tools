@@ -422,6 +422,7 @@
   "Checking for updates…": "Checking for updates…",
   "Bug fixes and small improvements.": "Bug fixes and small improvements.",
   "What's new in version %1": "What's new in version %1",
+  "The update checksum is unavailable.": "The update checksum is unavailable.",
   "The downloaded file failed its integrity check. Nothing was changed.": "The downloaded file failed its integrity check. Nothing was changed.",
   "Update now": "Update now",
   "Could not check for updates. Try again later.": "Could not check for updates. Try again later.",

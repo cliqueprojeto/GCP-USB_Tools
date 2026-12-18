@@ -11,6 +11,9 @@ build="build/mac-$arch"
 cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch"
 cmake --build "$build" --parallel 3
 ctest --test-dir "$build" --output-on-failure --no-tests=error
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  sudo -n "$build/macos/virtual_disk_test"
+fi
 mkdir -p dist
 stage=$(mktemp -d "$PWD/$build/package.XXXXXX")
 app="$stage/gcp-usb-tools.app"
