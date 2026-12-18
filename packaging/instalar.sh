@@ -27,6 +27,10 @@ fi
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$prefixo/applications" 2>/dev/null
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$prefixo/icons/hicolor" 2>/dev/null
 
-avisar "GCP-USB-TOOLS instalado" "Ele já está nos seus apps (Super + Espaço). Abrindo agora…"
-setsid "$destino/gcp-usb-tools" >/dev/null 2>&1 < /dev/null &
+# O atualizador interno do app chama este script com GCP_INSTALL_QUIET=1: ele só
+# troca os arquivos, sem avisar nem abrir uma segunda janela (o app cuida disso).
+if [[ -z "${GCP_INSTALL_QUIET:-}" ]]; then
+  avisar "GCP-USB-TOOLS instalado" "Ele já está nos seus apps (Super + Espaço). Abrindo agora…"
+  setsid "$destino/gcp-usb-tools" >/dev/null 2>&1 < /dev/null &
+fi
 exit 0

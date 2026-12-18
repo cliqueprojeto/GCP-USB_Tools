@@ -123,6 +123,18 @@ ApplicationWindow {
                                 font.pixelSize: 11
                                 color: theme.colors.muted || theme.foreground
                             }
+                            Label {
+                                objectName: "checkUpdatesLink"
+                                // Hidden while the banner itself is handling an update.
+                                visible: updater.state === 0 || updater.state === 1
+                                         || updater.state === 3 || updater.state === 6
+                                text: updater.state === 1 ? qsTr("Checking…") : qsTr("Check for updates")
+                                font.pixelSize: 11
+                                font.underline: updateHover.hovered
+                                color: theme.colors.magenta || theme.accent
+                                HoverHandler { id: updateHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { enabled: updater.state !== 1; onTapped: updater.check() }
+                            }
                         }
                     }
 
@@ -241,6 +253,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 0
+
+                UpdateBanner {
+                    objectName: "updateBanner"
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 28
+                    Layout.rightMargin: 28
+                    Layout.topMargin: 16
+                }
 
                 ColumnLayout {
                     Layout.fillWidth: true

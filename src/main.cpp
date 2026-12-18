@@ -27,6 +27,7 @@
 #include "portalfilepicker.h"
 #include "theme.h"
 #include "translator.h"
+#include "updater.h"
 
 int main(int argc, char *argv[]) {
     // The root helper runs without a display, so it must be told apart
@@ -96,7 +97,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("gcp-usb-tools");
-    app.setApplicationVersion("1.0.0");
+    app.setApplicationVersion("1.0.1");
     app.setOrganizationName("Gestão Cultural Pro");
 
     // Matches the window to gcp-usb-tools.desktop, so the compositor (Wayland
@@ -117,6 +118,7 @@ int main(int argc, char *argv[]) {
     PortalFilePicker picker;
     Backend backend(&picker);
     EfiManager efi(&picker);
+    Updater updater(app.applicationVersion());
     QObject::connect(&backend, &Backend::efiMounted, &efi, [&efi](const QString &mountpoint) { efi.open(mountpoint); });
     // Quick actions from the file manager's right-click menu name what to do
     // with the file: gcp-usb-tools --mount image.iso.
@@ -137,6 +139,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("efi", &efi);
+    engine.rootContext()->setContextProperty("updater", &updater);
     engine.rootContext()->setContextProperty("appVersion", app.applicationVersion());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -168,6 +171,8 @@ int main(int argc, char *argv[]) {
             backend.setPasswordFile(locked);
         if (qEnvironmentVariableIsSet("OMARCHY_LOOK_MACOS"))
             backend.injectSampleMacos();
+        if (const QString version = qEnvironmentVariable("OMARCHY_LOOK_UPDATE"); !version.isEmpty())
+            updater.injectAvailable(version);
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
@@ -191,6 +196,11 @@ int main(int argc, char *argv[]) {
             QCoreApplication::quit();
         });
     }
+
+    // On a normal launch, quietly ask GitHub whether a newer version exists;
+    // the window only speaks up if there is one. Skipped under the look harness.
+    if (qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty())
+        QTimer::singleShot(2500, &updater, &Updater::checkOnStartup);
 
     return app.exec();
 }

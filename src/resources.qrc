@@ -22,6 +22,7 @@
         <file alias="QuietButton.qml">QuietButton.qml</file>
         <file alias="StatusBar.qml">StatusBar.qml</file>
         <file alias="SupportDialog.qml">SupportDialog.qml</file>
+        <file alias="UpdateBanner.qml">UpdateBanner.qml</file>
         <file alias="icons/backup.svg">icons/backup.svg</file>
         <file alias="icons/card.svg">icons/card.svg</file>
         <file alias="icons/check.svg">icons/check.svg</file>

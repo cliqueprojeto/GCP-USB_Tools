@@ -5,7 +5,7 @@
 **Um canivete suíço para pendrives, cartões e discos — simples, em português e com visual do seu desktop.**
 
 [![Licença: GPL v3](https://img.shields.io/badge/Licença-GPLv3-blue.svg)](LICENSE)
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-green.svg)](../../releases/latest)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.1-green.svg)](../../releases/latest)
 [![Plataforma: Linux](https://img.shields.io/badge/plataforma-Linux-orange.svg)](#instalação)
 
 ![Gravar imagem](docs/screenshots/01-gravar.png)
@@ -58,9 +58,11 @@ Para remover: `./desinstalar.sh` (ou o atalho de desinstalação no menu).
 
 ## Atualizações
 
-As novas versões são publicadas em **[Releases](../../releases/latest)**. Atualizar é só rodar o `instalar.sh` da versão nova por cima — não precisa desinstalar antes.
+**O aplicativo se atualiza sozinho.** Ao abrir, ele verifica se há uma versão nova e, se houver, mostra um aviso no topo: um clique em **"Atualizar agora"** baixa, confere a integridade (SHA‑256) e instala por cima — **sem desinstalar e sem terminal**. Depois é só **"Reiniciar agora"**. Você também pode checar quando quiser em **"Verificar atualizações"**, ao lado da versão.
 
-> 🔜 **Em desenvolvimento:** aviso de atualização dentro do próprio aplicativo, com download e instalação em um clique.
+As versões também ficam disponíveis em **[Releases](../../releases/latest)** para instalação manual.
+
+![Aviso de atualização](docs/screenshots/05-atualizacao.png)
 
 ## Privacidade e segurança
 

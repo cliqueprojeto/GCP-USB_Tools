@@ -31,6 +31,7 @@
 #include "plist.h"
 #include "theme.h"
 #include "translator.h"
+#include "updater.h"
 
 namespace {
 
@@ -321,6 +322,115 @@ private slots:
         QCOMPARE(opened.count(), 1);
         // The mountpoint is emitted; the EFI page resolves it to the EFI folder.
         QCOMPARE(opened.at(0).at(0).toString(), dir.path());
+    }
+
+    void updaterComparesVersions() {
+        QVERIFY(Updater::isNewer("1.0.0", "1.0.1"));
+        QVERIFY(Updater::isNewer("1.0.0", "v1.1.0"));
+        QVERIFY(Updater::isNewer("1.0.0", "2.0.0"));
+        QVERIFY(Updater::isNewer("1.0", "1.0.1"));
+        QVERIFY(Updater::isNewer("1.0.0", "1.0.1-beta"));  // the -suffix is ignored
+        QVERIFY(!Updater::isNewer("1.0.1", "1.0.1"));
+        QVERIFY(!Updater::isNewer("1.0.1", "1.0.0"));
+        QVERIFY(!Updater::isNewer("2.0.0", "1.9.9"));
+    }
+
+    void updaterParsesTheLatestRelease() {
+        // No "//" in these raw strings: moc, which can't read raw string
+        // literals, would treat it as a comment and swallow the line.
+        const QByteArray json = R"({
+          "tag_name": "v1.0.1", "draft": false, "prerelease": false,
+          "body": "What changed",
+          "assets": [
+            {"name": "gcp-usb-tools-1.0.1-linux-x86_64.tar.gz", "size": 620000, "browser_download_url": "u-tar"},
+            {"name": "gcp-usb-tools-1.0.1-linux-x86_64.tar.gz.sha256", "size": 100, "browser_download_url": "u-sha"}
+          ]})";
+        const Updater::Latest l = Updater::parseLatest(json);
+        QCOMPARE(l.version, QString("1.0.1"));
+        QCOMPARE(l.notes, QString("What changed"));
+        QCOMPARE(l.tarUrl, QString("u-tar"));
+        QCOMPARE(l.shaUrl, QString("u-sha"));
+        QCOMPARE(l.tarSize, qint64(620000));
+        // A pre-release is never offered.
+        QVERIFY(Updater::parseLatest(R"({"tag_name":"v2.0.0","prerelease":true,"assets":[]})").version.isEmpty());
+    }
+
+    void updaterChecksAgainstAFakeRelease() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/latest.json",
+            R"({"tag_name":"v9.9.9","body":"notes","assets":[
+               {"name":"gcp-usb-tools-9.9.9-linux-x86_64.tar.gz","size":10,"browser_download_url":"u-tar"},
+               {"name":"gcp-usb-tools-9.9.9-linux-x86_64.tar.gz.sha256","size":10,"browser_download_url":"u-sha"}]})"));
+        Updater updater("1.0.0");
+        updater.setApiUrl("file://" + dir.path() + "/latest.json");
+        updater.check();
+        QTRY_COMPARE(updater.state(), int(Updater::Available));
+        QCOMPARE(updater.latestVersion(), QString("9.9.9"));
+
+        // The same version is reported as up to date, not as an update.
+        Updater same("9.9.9");
+        same.setApiUrl("file://" + dir.path() + "/latest.json");
+        same.check();
+        QTRY_COMPARE(same.state(), int(Updater::UpToDate));
+    }
+
+    void updaterDownloadsVerifiesAndInstalls() {
+        QTemporaryDir dir;
+        // A release tarball packed like the real one (a top folder with its
+        // installer); the installer just leaves a marker we can check for.
+        const QString marker = dir.path() + "/installed";
+        const QString pkg = dir.path() + "/gcp-usb-tools-9.9.9-linux-x86_64";
+        QDir().mkpath(pkg);
+        QVERIFY(write(pkg + "/instalar.sh", "#!/bin/bash\necho ok > '" + marker.toUtf8() + "'\n"));
+        QProcess tar;
+        tar.start("tar", {"-czf", dir.path() + "/app.tar.gz", "-C", dir.path(), "gcp-usb-tools-9.9.9-linux-x86_64"});
+        QVERIFY(tar.waitForFinished());
+        QProcess sum;
+        sum.start("sha256sum", {dir.path() + "/app.tar.gz"});
+        QVERIFY(sum.waitForFinished());
+        QVERIFY(write(dir.path() + "/app.sha256", sum.readAllStandardOutput()));
+        // The "file://" URLs are built here, not inside the raw string, so moc
+        // never sees a "//" to mistake for a comment.
+        QVERIFY(write(dir.path() + "/latest.json", QString(
+            R"({"tag_name":"v9.9.9","body":"n","assets":[
+               {"name":"a.tar.gz","size":%1,"browser_download_url":"%2"},
+               {"name":"a.tar.gz.sha256","size":90,"browser_download_url":"%3"}]})")
+            .arg(QFileInfo(dir.path() + "/app.tar.gz").size())
+            .arg("file://" + dir.path() + "/app.tar.gz")
+            .arg("file://" + dir.path() + "/app.sha256").toUtf8()));
+
+        Updater updater("1.0.0");
+        updater.setApiUrl("file://" + dir.path() + "/latest.json");
+        updater.check();
+        QTRY_COMPARE(updater.state(), int(Updater::Available));
+        updater.downloadAndApply();
+        QTRY_COMPARE_WITH_TIMEOUT(updater.state(), int(Updater::Ready), 15000);
+        QVERIFY(QFileInfo::exists(marker));
+    }
+
+    void updaterRefusesATamperedPackage() {
+        QTemporaryDir dir;
+        const QString pkg = dir.path() + "/gcp-usb-tools-9.9.9-linux-x86_64";
+        QDir().mkpath(pkg);
+        QVERIFY(write(pkg + "/instalar.sh", "#!/bin/bash\nexit 0\n"));
+        QProcess tar;
+        tar.start("tar", {"-czf", dir.path() + "/app.tar.gz", "-C", dir.path(), "gcp-usb-tools-9.9.9-linux-x86_64"});
+        QVERIFY(tar.waitForFinished());
+        // A wrong checksum must stop the install, not pass it through.
+        QVERIFY(write(dir.path() + "/app.sha256",
+                      "0000000000000000000000000000000000000000000000000000000000000000  app.tar.gz\n"));
+        QVERIFY(write(dir.path() + "/latest.json", QString(
+            R"({"tag_name":"v9.9.9","assets":[
+               {"name":"a.tar.gz","size":10,"browser_download_url":"%1"},
+               {"name":"a.tar.gz.sha256","size":90,"browser_download_url":"%2"}]})")
+            .arg("file://" + dir.path() + "/app.tar.gz")
+            .arg("file://" + dir.path() + "/app.sha256").toUtf8()));
+        Updater updater("1.0.0");
+        updater.setApiUrl("file://" + dir.path() + "/latest.json");
+        updater.check();
+        QTRY_COMPARE(updater.state(), int(Updater::Available));
+        updater.downloadAndApply();
+        QTRY_COMPARE_WITH_TIMEOUT(updater.state(), int(Updater::Failed), 15000);
     }
 
     void imagesAreRecognised() {
@@ -821,6 +931,7 @@ private slots:
         Backend backend(nullptr, false);
         backend.applyLsblk(machine);
         EfiManager efi;
+        Updater updater("1.0.0");
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -832,6 +943,7 @@ private slots:
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("efi", &efi);
+        engine.rootContext()->setContextProperty("updater", &updater);
         engine.rootContext()->setContextProperty("appVersion", QString("1.0.0"));
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
