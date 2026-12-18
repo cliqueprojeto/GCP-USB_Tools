@@ -16,7 +16,7 @@ stage=$(mktemp -d "$PWD/$build/package.XXXXXX")
 app="$stage/gcp-usb-tools.app"
 ditto "$build/macos/gcp-usb-tools.app" "$app"
 macdeployqt "$app" -always-overwrite
-lipo -verify_arch "$arch" "$app/Contents/MacOS/gcp-usb-tools"
+lipo "$app/Contents/MacOS/gcp-usb-tools" -verify_arch "$arch"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 mv "$app" "$stage/GCP-USB-TOOLS.app.tmp"
