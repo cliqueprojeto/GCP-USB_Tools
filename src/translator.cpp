@@ -10,9 +10,11 @@
 #include <QLocale>
 #include <QRegularExpression>
 
-Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
+Translator::Translator(const QString &languageFile, const QString &catalogDirectory,
+                       const QString &overrideFile, QObject *parent)
     : QTranslator(parent),
       m_languageFile(languageFile.isEmpty() ? QDir::homePath() + "/.config/omarchy/language" : languageFile),
+      m_overrideFile(overrideFile),
       m_catalogDirectory(catalogDirectory) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
@@ -25,6 +27,31 @@ Translator::Translator(const QString &languageFile, const QString &catalogDirect
 QString Translator::language() const {
     QReadLocker locker(&m_lock);
     return m_language;
+}
+
+QString Translator::languageOverride() const {
+    if (m_overrideFile.isEmpty() || !QFileInfo::exists(m_overrideFile))
+        return {};
+    const QString code = readLanguage(m_overrideFile);
+    // readLanguage returns "en" when the file is unreadable; an empty file
+    // means "follow the system", so tell the two apart.
+    QFile file(m_overrideFile);
+    if (file.open(QIODevice::ReadOnly) && file.readAll().trimmed().isEmpty())
+        return {};
+    return code;
+}
+
+void Translator::setLanguage(const QString &code) {
+    if (m_overrideFile.isEmpty())
+        return;
+    QDir().mkpath(QFileInfo(m_overrideFile).absolutePath());
+    QFile file(m_overrideFile);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    // "auto" (or empty) clears the override and follows the system again.
+    file.write(code == "auto" ? QByteArray() : code.toUtf8() + "\n");
+    file.close();
+    reload();
 }
 
 bool Translator::isEmpty() const {
@@ -64,7 +91,7 @@ QString Translator::pluralCategory(const QString &language, long long count) {
     if (in({"ja", "ko", "zh-CN", "zh-TW", "th", "vi", "id", "ms"})) return "other";
     if (in({"hi", "bn", "fa", "si"})) return n <= 1 ? "one" : "other";
     if (in({"fr", "pt-BR"})) return n <= 1 ? "one" : millions ? "many" : "other";
-    if (in({"ca", "es-MX", "it", "pt"})) return n == 1 ? "one" : millions ? "many" : "other";
+    if (in({"ca", "es", "es-ES", "es-MX", "it", "pt"})) return n == 1 ? "one" : millions ? "many" : "other";
     if (code == "fil") return (n10 == 4 || n10 == 6 || n10 == 9) ? "other" : "one";
     if (code == "is") return n10 == 1 && n100 != 11 ? "one" : "other";
     if (in({"cs", "sk"})) return n == 1 ? "one" : n >= 2 && n <= 4 ? "few" : "other";
@@ -128,8 +155,13 @@ void Translator::reload() {
     if (QFileInfo::exists(m_languageFile))
         m_watcher.addPath(m_languageFile);
 
+    if (QFileInfo::exists(m_overrideFile))
+        m_watcher.addPath(m_overrideFile);
+
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    // An in-app choice wins over the system language.
+    const QString chosen = languageOverride();
+    const QString language = chosen.isEmpty() ? readLanguage(m_languageFile) : chosen;
     if (language == this->language())
         return;
 

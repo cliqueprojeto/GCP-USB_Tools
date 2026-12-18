@@ -19,7 +19,7 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    // 0 write, 1 format, 2 macOS stick, 3 EFI & kexts, 4 back up, 5 clone, 6 images, 7 repair, 8 password.
+    // 0 write 1 format 2 macOS stick 3 EFI 4 backup 5 clone 6 images 7 repair 8 password 9 hackintosh.
     property int page: 0
     readonly property bool dialogOpen: confirm.opened || support.opened || help.opened || quitAsk.opened
     readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing || writePage.typing || passwordPage.typing
@@ -32,7 +32,8 @@ ApplicationWindow {
         { icon: "copy", title: qsTr("Clone disk"), subtitle: qsTr("Copy a whole disk onto another, the system's included, ready to start from.") },
         { icon: "folder", title: qsTr("Images"), subtitle: qsTr("Mount an image on this computer or extract what it holds.") },
         { icon: "wrench", title: qsTr("Repair & Recover"), subtitle: qsTr("Fix a drive that won't open and recover deleted or lost files.") },
-        { icon: "lock", title: qsTr("Password"), subtitle: qsTr("Recover a forgotten password for your own locked file.") }
+        { icon: "lock", title: qsTr("Password"), subtitle: qsTr("Recover a forgotten password for your own locked file.") },
+        { icon: "laptop", title: qsTr("Hackintosh"), subtitle: qsTr("Check if this computer can run macOS, and what it needs.") }
     ]
 
     Shortcut { sequence: "?"; enabled: !win.typing || help.opened; onActivated: help.opened ? help.close() : help.open() }
@@ -46,6 +47,7 @@ ApplicationWindow {
     Shortcut { sequence: "7"; enabled: !win.typing; onActivated: win.page = 6 }
     Shortcut { sequence: "8"; enabled: !win.typing; onActivated: win.page = 7 }
     Shortcut { sequence: "9"; enabled: !win.typing; onActivated: win.page = 8 }
+    Shortcut { sequence: "0"; enabled: !win.typing; onActivated: win.page = 9 }
     Shortcut { sequence: "Ctrl+O"; enabled: !win.dialogOpen && !backend.busy; onActivated: { win.page = 0; backend.chooseImage() } }
     Shortcut { sequence: "R"; enabled: !win.typing && !backend.busy; onActivated: backend.refreshDrives() }
     Shortcut { sequence: "A"; enabled: !win.typing; onActivated: support.open() }
@@ -176,12 +178,43 @@ ApplicationWindow {
 
                     Item { Layout.fillHeight: true }
 
-                    QuietButton {
-                        objectName: "supportButton"
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: qsTr("Support the project")
-                        iconName: "heart"
-                        onClicked: support.open()
+                        spacing: 8
+                        QuietButton {
+                            objectName: "supportButton"
+                            Layout.fillWidth: true
+                            text: qsTr("Support the project")
+                            iconName: "heart"
+                            onClicked: support.open()
+                        }
+                        QuietButton {
+                            objectName: "languageButton"
+                            iconName: "globe"
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Language")
+                            onClicked: languageMenu.open()
+                            Menu {
+                                id: languageMenu
+                                readonly property var options: [
+                                    ["auto", qsTr("Automatic (system)")],
+                                    ["pt-BR", "Português"],
+                                    ["en", "English"],
+                                    ["es", "Español"]
+                                ]
+                                Repeater {
+                                    model: languageMenu.options
+                                    delegate: MenuItem {
+                                        required property var modelData
+                                        text: modelData[1]
+                                        checkable: true
+                                        checked: modelData[0] === "auto" ? translator.override === ""
+                                                                         : translator.override === modelData[0]
+                                        onTriggered: translator.setLanguage(modelData[0])
+                                    }
+                                }
+                            }
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
@@ -307,6 +340,13 @@ ApplicationWindow {
                     ScrollPage {
                         PagePassword {
                             id: passwordPage
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                        }
+                    }
+                    ScrollPage {
+                        PageHackintosh {
                             anchors.fill: parent
                             anchors.margins: 28
                             anchors.topMargin: 10

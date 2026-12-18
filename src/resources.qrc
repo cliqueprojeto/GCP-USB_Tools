@@ -11,6 +11,7 @@
         <file alias="PageImages.qml">PageImages.qml</file>
         <file alias="PageRepair.qml">PageRepair.qml</file>
         <file alias="PagePassword.qml">PagePassword.qml</file>
+        <file alias="PageHackintosh.qml">PageHackintosh.qml</file>
         <file alias="OsBadge.qml">OsBadge.qml</file>
         <file alias="ScrollPage.qml">ScrollPage.qml</file>
         <file alias="PageEfi.qml">PageEfi.qml</file>
@@ -49,7 +50,10 @@
         <file alias="assets/pix.svg">assets/pix.svg</file>
         <file alias="assets/stripe.svg">assets/stripe.svg</file>
         <file alias="gcp-usb-tools.svg">../share/gcp-usb-tools.svg</file>
+        <file alias="data/hackdb.json">../data/hackdb.json</file>
+        <file alias="icons/globe.svg">icons/globe.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/es.json">i18n/es.json</file>
         <file alias="i18n/pt.json">i18n/pt.json</file>
     </qresource>
 </RCC>

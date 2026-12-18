@@ -15,6 +15,8 @@
 
 #include "filepicker.h"
 #include "passwordtools.h"
+#include "hwscan.h"
+#include "hackmatch.h"
 
 // Drives, the chosen image, and the long operations on them. Anything that
 // writes to a drive runs in the root helper (helper.h) through pkexec; this
@@ -120,6 +122,13 @@ public:
     Q_PROPERTY(QVariantList reports READ reports NOTIFY reportsChanged)
     QVariantList reports() const { return m_reports; }
 
+    // Hackintosh: reads this computer's hardware and reports compatibility.
+    Q_PROPERTY(QVariantMap hackReport READ hackReport NOTIFY hackReportChanged)
+    Q_PROPERTY(bool scanning READ scanning NOTIFY hackReportChanged)
+    QVariantMap hackReport() const { return m_hackReport; }
+    bool scanning() const { return m_scanning; }
+    Q_INVOKABLE void scanHardware();
+
     // Password recovery for the user's own locked file (see passwordtools.h).
     Q_PROPERTY(QVariantMap passwordFile READ passwordFile NOTIFY passwordChanged)
     Q_PROPERTY(QString recoveredPassword READ recoveredPassword NOTIFY passwordChanged)
@@ -155,6 +164,7 @@ signals:
     void mountedImagesChanged();
     void reportsChanged();
     void passwordChanged();
+    void hackReportChanged();
     void windowsOptionsChanged();
     void hashChanged();
     void stateChanged();
@@ -199,6 +209,8 @@ private:
     QVariantList m_reports;
     QVariantMap m_passwordFile;
     QString m_recoveredPassword;
+    QVariantMap m_hackReport;
+    bool m_scanning = false;
     void runLocal(const QString &operation, const QString &stage, std::function<QString(const std::atomic_bool &, std::function<void(qint64, qint64)>)> work,
                   std::function<void()> after = {});
     void localProgress(qint64 done, qint64 total);

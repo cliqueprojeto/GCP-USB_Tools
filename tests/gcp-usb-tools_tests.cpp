@@ -19,6 +19,8 @@
 #include "backend.h"
 #include "devices.h"
 #include "efimanager.h"
+#include "hackmatch.h"
+#include "hwscan.h"
 #include "helper.h"
 #include "imageinfo.h"
 #include "opencore.h"
@@ -432,6 +434,62 @@ private slots:
         QTRY_VERIFY(!backend.busy());
         QCOMPARE(backend.outcome(), int(Backend::Failed));
         QVERIFY(backend.detail().contains("Authorization"));
+    }
+
+    void hackintoshMatcherReadsThisIdeaPad() {
+        // The IdeaPad this project targets, as a scan would report it.
+        const QVariantMap scan{
+            {"machine", QVariantMap{{"type", "laptop"}, {"product", "82MF"}}},
+            {"cpu", QVariantMap{{"vendor", "amd"}, {"family", 23}, {"model", 96}, {"name", "AMD Ryzen 7 5700U"}}},
+            {"gpus", QVariantList{QVariantMap{{"vendor", "1002"}, {"device", "164c"}, {"id", "1002:164c"}, {"name", "Lucienne"}}}},
+            {"wifi", QVariantList{QVariantMap{{"vendor", "10ec"}, {"device", "c822"}, {"id", "10ec:c822"}, {"name", "RTL8822CE"}}}},
+            {"ethernet", QVariantList{}},
+            {"bluetooth", QVariantList{}},
+            {"audio", QVariantList{QVariantMap{{"codec", "ALC257"}, {"full", "Realtek ALC257"}, {"vendor", "10ec"}, {"id", "10ec0257"}}}},
+        };
+        const QVariantMap db = HackMatch::database();
+        QVERIFY2(!db.isEmpty(), "hackdb.json is embedded");
+        const QVariantMap report = HackMatch::evaluate(scan, db);
+        // AMD Vega iGPU: NootedRed, which the app never fetches.
+        QStringList messages;
+        bool nootedRedIsManual = false;
+        for (const QVariant &kext : report.value("kexts").toList())
+            if (kext.toMap().value("name") == "NootedRed")
+                nootedRedIsManual = kext.toMap().value("manual").toBool();
+        QVERIFY(nootedRedIsManual);
+        QStringList blockerText;
+        for (const QVariant &b : report.value("blockers").toList())
+            blockerText << b.toMap().value("pt").toString() + b.toMap().value("en").toString() + b.toMap().value("both").toString();
+        // The Realtek Wi-Fi and the NootedRed cautions are both raised.
+        QVERIFY(blockerText.join(' ').contains("Realtek"));
+        QVERIFY(blockerText.join(' ').contains("NootedRed"));
+        QCOMPARE(report.value("smbios").toString(), QString("MacBookPro16,3"));
+        // AMD kernel patch kexts are included, USBToolBox too.
+        QStringList kextNames;
+        for (const QVariant &kext : report.value("kexts").toList())
+            kextNames << kext.toMap().value("name").toString();
+        QVERIFY(kextNames.contains("Lilu"));
+        QVERIFY(kextNames.contains("AmdTscSync"));
+        QVERIFY(kextNames.contains("USBToolBox"));
+        QVERIFY(kextNames.contains("AppleALC"));
+        // A laptop with a working iGPU path is not called unsupported.
+        QVERIFY(report.value("verdict").toString() != "unsupported");
+        // NootedRed tops out at Sequoia, so the ceiling is Sequoia, not Tahoe.
+        QCOMPARE(report.value("maxMacos").toMap().value("id").toString(), QString("sequoia"));
+    }
+
+    void hardwareScanReadsRealParts() {
+        // On the machine running the tests: at least a CPU with a vendor.
+        const QVariantMap scan = HwScan::scan();
+        QVERIFY(scan.contains("cpu"));
+        const QString vendor = scan.value("cpu").toMap().value("vendor").toString();
+        QVERIFY(vendor == "intel" || vendor == "amd" || vendor == "other");
+        // And it feeds the matcher without crashing.
+        const QVariantMap report = HackMatch::evaluate(scan, HackMatch::database());
+        QVERIFY(report.contains("verdict"));
+        qInfo() << "this machine →" << report.value("verdict").toString()
+                << report.value("smbios").toString()
+                << report.value("maxMacos").toMap().value("name").toString();
     }
 
     void themeFallsBack() {

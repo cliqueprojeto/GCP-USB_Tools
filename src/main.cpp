@@ -2,6 +2,7 @@
 // (OpenCore) sticks and edits OpenCore EFI folders, for Omarchy.
 // Developed by Bruno Albertini | Gestão Cultural Pro.
 
+#include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
@@ -51,7 +52,11 @@ int main(int argc, char *argv[]) {
 
     QQuickStyle::setStyle("Material");
 
-    Translator translator;
+    // The in-app language choice lives in the app's own state, so it never
+    // changes the system language; "" there follows the system.
+    const QString stateHome = qEnvironmentVariable("XDG_STATE_HOME",
+                                  QDir::homePath() + "/.local/state");
+    Translator translator({}, ":/i18n", stateHome + "/gcp-usb-tools/language");
     app.installTranslator(&translator);
 
     Theme theme;
@@ -103,6 +108,8 @@ int main(int argc, char *argv[]) {
         // reveal the internal disks (never the live app's default).
         if (qEnvironmentVariableIsSet("OMARCHY_LOOK_INTERNAL"))
             backend.setShowInternal(true);
+        if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCAN"))
+            backend.scanHardware();
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());

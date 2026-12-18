@@ -362,6 +362,23 @@ void Backend::installTools() {
     runHelper("install-tools", {});
 }
 
+void Backend::scanHardware() {
+    if (m_scanning)
+        return;
+    m_scanning = true;
+    emit hackReportChanged();
+    auto *thread = QThread::create([this, locker = std::make_shared<QEventLoopLocker>()] {
+        const QVariantMap report = HackMatch::evaluate(HwScan::scan(), HackMatch::database());
+        QMetaObject::invokeMethod(this, [this, report] {
+            m_hackReport = report;
+            m_scanning = false;
+            emit hackReportChanged();
+        }, Qt::QueuedConnection);
+    });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+}
+
 void Backend::choosePasswordFile() {
     if (!m_picker)
         return;

@@ -17,13 +17,18 @@
 class Translator : public QTranslator {
     Q_OBJECT
     Q_PROPERTY(QString language READ language NOTIFY changed)
+    // The in-app choice: a language code, or "" when following the system.
+    Q_PROPERTY(QString override READ languageOverride NOTIFY changed)
 
 public:
     explicit Translator(const QString &languageFile = {}, const QString &catalogDirectory = ":/i18n",
-                        QObject *parent = nullptr);
+                        const QString &overrideFile = {}, QObject *parent = nullptr);
     ~Translator() override;
 
     QString language() const;
+    QString languageOverride() const;
+    // Overrides the system language in the app only; "" or "auto" follows it.
+    Q_INVOKABLE void setLanguage(const QString &code);
     bool isEmpty() const override;
     QString translate(const char *context, const char *sourceText, const char *disambiguation = nullptr,
                       int n = -1) const override;
@@ -39,6 +44,7 @@ private:
     void reload();
 
     QString m_languageFile;
+    QString m_overrideFile;
     QString m_catalogDirectory;
     // A translation, and the language whose catalog it came from, so a
     // counted string falling back to English takes English plural rules.
