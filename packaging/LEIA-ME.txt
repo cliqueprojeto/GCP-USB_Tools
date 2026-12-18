@@ -8,6 +8,6 @@ COMO INSTALAR (2 cliques)
 
 Para remover: ~/.local/opt/gcp-usb-tools/desinstalar.sh
 
-Requisitos: Omarchy / Arch Linux com Qt 6 (já vem no Omarchy), polkit e udisks2.
+Requisitos: Linux com Qt 6, polkit e udisks2 (presentes na maioria das distribuições).
 Opcionais: ntfs-3g (NTFS), wimlib (ISOs do Windows com install.wim acima de 4 GB),
 xz/zstd (imagens compactadas), btrfs-progs.
