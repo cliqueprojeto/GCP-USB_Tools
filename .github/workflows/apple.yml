@@ -1,0 +1,68 @@
+name: macOS development build
+on:
+  push:
+    branches: [build/apple-1.1.0]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d6fcb90eb21aa42bb3bb040a204370e8c50a160d
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          cache: true
+      - name: Build, test and package
+        run: |
+          set -o pipefail
+          bash -x bin/package-macos "${{ matrix.arch }}" 2>&1 | tee build.log || {
+            (grep -E 'error:|FAIL!' build.log | head -6 || tail -8 build.log) | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GCP-USB-TOOLS-macOS-${{ matrix.arch }}
+          path: dist/*.dmg*
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50362445518
+          github-token: ${{ github.token }}
+          path: packages
+          merge-multiple: true
+          pattern: '!GCP-USB-TOOLS-macOS-arm64'
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Anexar os quatro pacotes ao rascunho
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v1.1.0
+          test "$(gh release view "$tag" --json isDraft,isPrerelease,targetCommitish --jq '.isDraft and (.isPrerelease | not) and .targetCommitish=="d6fcb90eb21aa42bb3bb040a204370e8c50a160d"')" = true
+          linux="gcp-usb-tools-${tag#v}-linux-x86_64.tar.gz"
+          packages=("$linux" GCP-USB-TOOLS-macOS-{x86_64,arm64}.dmg GCP-USB-TOOLS-Windows-x64-Setup.exe)
+          sha256sum -c *.sha256
+          sha256sum "${packages[@]}" > SHA256SUMS
+          gh release upload "$tag" "${packages[@]}" "$linux.sha256" SHA256SUMS
