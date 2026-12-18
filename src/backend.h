@@ -169,6 +169,10 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void eject();
     Q_INVOKABLE void mountPartition(const QString &path);
+    // Finds the EFI system partition that holds an OpenCore EFI (the non-system
+    // disks first, since a hackintosh EFI lives beside macOS, not on this
+    // system), mounts it if needed, and opens it in the EFI page.
+    Q_INVOKABLE void openOpenCoreEfi();
     // Mounts a partition as the user and opens it in Files.
     Q_INVOKABLE void mountAndOpen(const QString &path);
     Q_INVOKABLE void unmountPartition(const QString &path);
@@ -202,6 +206,9 @@ private:
     void helperFinished(int exitCode);
     void picked(const QString &purpose, const QUrl &url);
     void runUdisks(const QStringList &arguments, const QString &efiPath = {});
+    // Mounts paths[index], opens it if it holds an OpenCore EFI, else goes on
+    // to the next; used by openOpenCoreEfi() to try the candidates in turn.
+    void tryMountForOpenCore(const QStringList &paths, int index);
     QString owner() const;
 
     QPointer<FilePicker> m_picker;

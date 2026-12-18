@@ -106,12 +106,24 @@ ColumnLayout {
         }
         RowLayout {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Opens the OpenCore EFI on the internal disk automatically — to add a kext (e.g. the AMD iGPU driver).")
+                wrapMode: Text.Wrap
+                color: theme.colors.muted || theme.foreground
+                font.pixelSize: 12
+            }
             QuietButton {
                 objectName: "openEfiFolder"
                 text: qsTr("Open an EFI folder…")
                 iconName: "folder"
                 onClicked: efi.chooseFolder()
+            }
+            AccentButton {
+                objectName: "openOpenCoreEfi"
+                text: qsTr("Open the OpenCore EFI")
+                iconName: "chip"
+                onClicked: backend.openOpenCoreEfi()
             }
         }
     }

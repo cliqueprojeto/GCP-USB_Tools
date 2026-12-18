@@ -299,6 +299,30 @@ private slots:
         QCOMPARE(backend.drives().size(), 1);
     }
 
+    void openOpenCoreEfiOpensTheNvmeEfi() {
+        // Like the user's machine: the system ESP (sda1, at /boot) holds no
+        // OpenCore, the NVMe ESP holds a real one. The auto-open must pass over
+        // the system disk and open the NVMe's already-mounted EFI folder.
+        QTemporaryDir dir;
+        makeEfi(dir.path());  // dir/EFI/OC/config.plist
+        const QString json = QString(R"({"blockdevices":[
+         {"name":"sda","path":"/dev/sda","size":240057409536,"model":"KINGSTON","tran":"sata","type":"disk","mountpoints":[null],
+          "children":[
+           {"name":"sda1","path":"/dev/sda1","size":2147483648,"type":"part","mountpoints":["/boot"],"fstype":"vfat","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b","label":null},
+           {"name":"sda2","path":"/dev/sda2","size":237000000000,"type":"part","mountpoints":[null],"fstype":"crypto_LUKS",
+            "children":[{"name":"root","path":"/dev/mapper/root","size":237000000000,"type":"crypt","mountpoints":["/"]}]}]},
+         {"name":"nvme0n1","path":"/dev/nvme0n1","size":256060514304,"model":"SSSTC","tran":"nvme","type":"disk","mountpoints":[null],
+          "children":[{"name":"nvme0n1p1","path":"/dev/nvme0n1p1","size":1073741824,"type":"part","mountpoints":["%1"],"fstype":"vfat","parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b","label":"EFI"}]}
+        ]})").arg(dir.path());
+        Backend backend(nullptr, false);
+        backend.applyLsblk(json.toUtf8());
+        QSignalSpy opened(&backend, &Backend::efiMounted);
+        backend.openOpenCoreEfi();
+        QCOMPARE(opened.count(), 1);
+        // The mountpoint is emitted; the EFI page resolves it to the EFI folder.
+        QCOMPARE(opened.at(0).at(0).toString(), dir.path());
+    }
+
     void imagesAreRecognised() {
         QTemporaryDir dir;
         QByteArray iso(0x9000, '\0');
