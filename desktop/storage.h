@@ -5,12 +5,13 @@
 #include <QVariantMap>
 #include <functional>
 
-namespace MacStorage {
+namespace DesktopStorage {
 struct Disk {
     QString id;
     QString name;
     qint64 size;
     QStringList volumes;
+    QString uniqueId = {};
 };
 struct Result {
     QByteArray output;

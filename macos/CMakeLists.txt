@@ -1,10 +1,10 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Test)
 
-add_library(mac_storage STATIC storage.cpp ../src/plist.cpp ../src/imageinfo.cpp)
-target_include_directories(mac_storage PUBLIC . ../src)
+add_library(mac_storage STATIC storage.cpp ../desktop/storage.cpp ../src/plist.cpp ../src/imageinfo.cpp)
+target_include_directories(mac_storage PUBLIC ../desktop ../src)
 target_link_libraries(mac_storage PUBLIC Qt6::Core)
 
-add_executable(gcp-usb-tools MACOSX_BUNDLE main.cpp)
+add_executable(gcp-usb-tools MACOSX_BUNDLE ../desktop/main.cpp)
 target_link_libraries(gcp-usb-tools PRIVATE mac_storage Qt6::Widgets Qt6::Concurrent)
 set_target_properties(gcp-usb-tools PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "GCP-USB-TOOLS"

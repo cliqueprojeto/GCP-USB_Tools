@@ -3,7 +3,7 @@
 #include <QtTest>
 #include <QStorageInfo>
 
-using namespace MacStorage;
+using namespace DesktopStorage;
 
 class StorageTests : public QObject {
     Q_OBJECT

@@ -9,6 +9,12 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+if(WIN32 OR GCP_WINDOWS_PREVIEW)
+  enable_testing()
+  add_subdirectory(windows)
+  return()
+endif()
+
 if(APPLE OR GCP_MACOS_PREVIEW)
   enable_testing()
   add_subdirectory(macos)

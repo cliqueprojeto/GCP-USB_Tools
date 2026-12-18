@@ -1,0 +1,42 @@
+name: Windows development build
+on:
+  workflow_dispatch:
+  push:
+    branches: [port/macos-intel]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+      - run: cmake -S . -B build -A x64
+      - run: cmake --build build --config Release --parallel 3
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package the application
+        run: |
+          New-Item -ItemType Directory build/stage
+          Copy-Item build/windows/Release/gcp-usb-tools.exe build/stage/
+          windeployqt --release --no-translations build/stage/gcp-usb-tools.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows/setup.iss
+      - name: Verify installation and startup
+        run: |
+          $installer = 'dist/GCP-USB-TOOLS-Windows-x64-Setup.exe'
+          $install = Start-Process $installer -ArgumentList '/VERYSILENT','/NORESTART' -Wait -PassThru
+          if ($install.ExitCode) { exit $install.ExitCode }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\GCP-USB-TOOLS\gcp-usb-tools.exe" -PassThru
+          if (!$app.WaitForInputIdle(30000)) { throw 'Startup timeout' }
+          $app.Refresh()
+          if (!$app.CloseMainWindow()) { throw 'Window missing' }
+          if (!$app.WaitForExit(15000) -or $app.ExitCode) { throw 'Application failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GCP-USB-TOOLS-Windows-x64
+          path: dist/*.exe
+          if-no-files-found: error
