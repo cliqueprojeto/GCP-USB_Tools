@@ -42,6 +42,22 @@ private slots:
         disk.uniqueId = "replacement";
         QVERIFY(!validate(job, {disk, other}).isEmpty());
     }
+    void validatePaths() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Disk target{"disk4", "USB", 4096, {}, "id"};
+        Job job{"backup", target, {}, dir.filePath("backup.img"), {}};
+        QVERIFY2(validate(job, {target}).isEmpty(), qPrintable(validate(job, {target})));
+        QFile image(job.file);
+        QVERIFY(image.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+        QCOMPARE(image.write(QByteArray(4096, 'a')), 4096);
+        image.close();
+        QVERIFY(!validate(job, {target}).isEmpty());
+        job.action = "write";
+        QVERIFY(validate(job, {target}).isEmpty());
+        target.volumes << dir.path();
+        QVERIFY(!validate(job, {target}).isEmpty());
+    }
     void copyAndVerify() {
         QTemporaryFile input, output;
         QVERIFY(input.open() && output.open());

@@ -436,6 +436,12 @@ int main(int argc, char **argv) {
     });
     QTimer::singleShot(2500, &updater, &Updater::checkOnStartup);
     window.show();
-    refresh->click();
+    if (app.arguments().contains("--check-installation")) {
+        if (HackMatch::database().value("intelCpu").toList().isEmpty())
+            return 1;
+        QTimer::singleShot(250, &app, &QApplication::quit);
+    } else {
+        refresh->click();
+    }
     return app.exec();
 }

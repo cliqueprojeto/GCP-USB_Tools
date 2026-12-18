@@ -61,7 +61,7 @@ QString validate(const Job &job, const QList<Disk> &inventory) {
     } else if (job.action == "write") {
         QFileInfo info(job.file);
         const auto image = ImageInfo::inspect(job.file);
-        if (!info.isFile() || !info.isReadable() || info.size() <= 0 || info.size() > job.disk.size
+        if (!info.isAbsolute() || !info.isFile() || !info.isReadable() || info.size() <= 0 || info.size() > job.disk.size
             || info.size() % 512 || !image.value("compression").toString().isEmpty()
             || !QStringList{"img", "iso", "raw", "bin", "dd"}.contains(info.suffix().toLower()))
             return "Escolha uma imagem bruta ou ISO legível que caiba no destino e tenha setores completos.";
@@ -75,7 +75,7 @@ QString validate(const Job &job, const QList<Disk> &inventory) {
         return "Operação desconhecida.";
     }
     if (job.action == "backup" || job.action == "rescue" || job.action == "write") {
-        const auto folder = QFileInfo(job.file).canonicalPath();
+        const auto folder = QFileInfo(job.file).absoluteDir().canonicalPath();
         if (folder.isEmpty() || QFileInfo(job.file).isSymLink())
             return "Caminho de arquivo inválido.";
         for (const auto &item : inventory) {
@@ -269,6 +269,8 @@ static QString perform(Job job) {
     }
 #endif
     error = copyVerified(input, output, bytes, log.isOpen() ? &log : nullptr);
+    if (log.isOpen() && !log.flush())
+        return "O registro dos setores ilegíveis está incompleto.";
     if (backup && (error.isEmpty() || error.startsWith("Recuperação parcial"))) {
         output.close();
         if (!output.rename(job.file))

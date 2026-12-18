@@ -49,6 +49,17 @@ jobs:
           $app.Refresh()
           if (!$app.CloseMainWindow()) { throw 'Window missing' }
           if (!$app.WaitForExit(15000) -or $app.ExitCode) { throw 'Application failed' }
+      - name: Verify in-place upgrade and automatic restart
+        run: |
+          $installer = 'dist/GCP-USB-TOOLS-Windows-x64-Setup.exe'
+          $upgrade = Start-Process $installer -ArgumentList '/VERYSILENT','/NORESTART','/GCPUPDATE=1' -PassThru
+          if (!$upgrade.WaitForExit(60000)) { throw 'Installer timeout' }
+          if ($upgrade.ExitCode) { exit $upgrade.ExitCode }
+          $app = Get-Process -Name 'gcp-usb-tools' -ErrorAction Stop
+          if (!$app.WaitForInputIdle(30000)) { throw 'Upgrade startup timeout' }
+          $app.Refresh()
+          if (!$app.CloseMainWindow()) { throw 'Updated window missing' }
+          if (!$app.WaitForExit(15000) -or $app.ExitCode) { throw 'Updated application failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: GCP-USB-TOOLS-Windows-x64

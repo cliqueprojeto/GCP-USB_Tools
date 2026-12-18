@@ -22,6 +22,7 @@ macdeployqt "$app" -always-overwrite
 lipo "$app/Contents/MacOS/gcp-usb-tools" -verify_arch "$arch"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
+"$app/Contents/MacOS/gcp-usb-tools" --check-installation
 mv "$app" "$stage/GCP-USB-TOOLS.app.tmp"
 mv "$stage/GCP-USB-TOOLS.app.tmp" "$stage/GCP-USB-TOOLS.app"
 ln -s /Applications "$stage/Applications"
