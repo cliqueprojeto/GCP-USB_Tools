@@ -56,7 +56,7 @@ Selecione um disco externo para gravar uma imagem bruta, formatar em exFAT ou FA
 Escolha o instalador da **[versão 1.1.0](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/tag/v1.1.0)** para o seu computador.
 
 - **[Mac Intel](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-macOS-x86_64.dmg)** — abra o DMG x86_64 e arraste o aplicativo para Aplicativos.
-- **[Mac com chip Apple](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-macOS-arm64.dmg)** — use o DMG arm64. Os dois pacotes para Mac usam assinatura local de desenvolvimento e ainda dependem de notarização para distribuição pública.
+- **[Mac com chip Apple](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-macOS-arm64.dmg)** — use o DMG arm64 universal e arraste o aplicativo para Aplicativos. A versão 1.1.0 foi testada em Mac Intel e teve as duas arquiteturas verificadas. Ainda falta executar a versão final em Apple Silicon. Os dois pacotes para Mac usam assinatura local de desenvolvimento e ainda dependem de notarização para distribuição pública.
 - **[Windows x64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-Windows-x64-Setup.exe)** — abra o instalador Setup.exe e siga o assistente. A instalação vale para o usuário atual.
 
 O instalador Windows ainda não tem assinatura comercial. O sistema solicita autorização administrativa nas operações de disco. Os testes usaram discos virtuais. Ainda falta validar a gravação e o boot em mídia física. Teste primeiro com discos descartáveis.
