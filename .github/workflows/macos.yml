@@ -25,8 +25,8 @@ jobs:
       - name: Build, test and package
         run: |
           set -o pipefail
-          bash bin/package-macos "${{ matrix.arch }}" 2>&1 | tee build.log || {
-            tail -30 build.log | while IFS= read -r line; do echo "::error::$line"; done
+          bash -x bin/package-macos "${{ matrix.arch }}" 2>&1 | tee build.log || {
+            tail -8 build.log | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
       - uses: actions/upload-artifact@v4

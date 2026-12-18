@@ -13,12 +13,14 @@ cmake --build "$build" --parallel 3
 ctest --test-dir "$build" --output-on-failure --no-tests=error
 mkdir -p dist
 stage=$(mktemp -d "$build/package.XXXXXX")
-app="$stage/GCP-USB-TOOLS.app"
+app="$stage/gcp-usb-tools.app"
 ditto "$build/macos/gcp-usb-tools.app" "$app"
-macdeployqt "$app" -always-overwrite
+macdeployqt "$app" -always-overwrite -no-codesign
 lipo -verify_arch "$arch" "$app/Contents/MacOS/gcp-usb-tools"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
+mv "$app" "$stage/GCP-USB-TOOLS.app.tmp"
+mv "$stage/GCP-USB-TOOLS.app.tmp" "$stage/GCP-USB-TOOLS.app"
 ln -s /Applications "$stage/Applications"
 image="GCP-USB-TOOLS-macOS-$arch.dmg"
 hdiutil create -ov -format UDZO -volname GCP-USB-TOOLS -srcfolder "$stage" "dist/$image"
