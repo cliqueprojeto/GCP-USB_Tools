@@ -72,7 +72,7 @@ QList<Disk> externalDisks(QString &error, const Command &run) {
         if (info.value("DeviceIdentifier") != id || info.value("Internal", true).toBool()
             || !info.value("Whole").toBool() || info.value("VirtualOrPhysical") != "Physical")
             continue;
-        Disk disk{id, info.value("MediaName").toString(), info.value("TotalSize").toLongLong(), {}};
+        Disk disk{id, info.value("MediaName").toString(), info.value("TotalSize", info.value("Size")).toLongLong(), {}};
 #ifdef Q_OS_MACOS
         // The registry entry changes when a device is unplugged and its BSD name reused.
         auto media = IOServiceGetMatchingService(kIOMainPortDefault,

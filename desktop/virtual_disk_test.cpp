@@ -23,10 +23,30 @@ static QString testDisk() {
         return "Unexpected RAM disk identifier";
     const auto cleanup = qScopeGuard([&] { execute("/usr/bin/hdiutil", {"detach", device}); });
     const auto info = execute("/usr/sbin/diskutil", {"info", "-plist", device});
-    const auto fields = Plist::parse(info.output).toMap();
-    if (fields.value("VirtualOrPhysical") != "Virtual" || fields.value("TotalSize").toLongLong() != disk.size
-        || fields.value("DeviceNode") != device || !fields.value("Whole").toBool())
-        return "Could not confirm RAM disk identity";
+    QString parseError;
+    const auto fields = Plist::parse(info.output, &parseError).toMap();
+    if (!parseError.isEmpty() || !info.error.isEmpty())
+        return info.error + parseError;
+    const auto size = fields.value("TotalSize", fields.value("Size")).toLongLong();
+    const auto type = fields.value("VirtualOrPhysical").toString();
+    const auto bus = fields.value("BusProtocol").toString();
+    const auto model = fields.value("MediaName").toString();
+    const auto attached = execute("/usr/bin/hdiutil", {"info", "-plist"});
+    bool ram = false;
+    for (const auto &item : Plist::parse(attached.output).toMap().value("images").toList()) {
+        const auto image = item.toMap();
+        if (!image.value("image-path").toString().startsWith("ram://"))
+            continue;
+        for (const auto &entity : image.value("system-entities").toList())
+            if (entity.toMap().value("dev-entry") == device)
+                ram = true;
+    }
+    const bool virtualImage = type == "Virtual" || bus == "Disk Image";
+    if ((!ram && !virtualImage) || size != disk.size || fields.value("DeviceIdentifier") != device.mid(5)
+        || !fields.value("Whole").toBool())
+        return QString("RAM disk identity failed. %1 %2 %3 size=%4 whole=%5 id=%6 ram=%7")
+            .arg(type, bus, model).arg(size).arg(fields.value("Whole").toBool())
+            .arg(fields.value("DeviceIdentifier").toString()).arg(ram);
     disk.id = device.mid(5);
 #elif defined(Q_OS_WIN)
     QTemporaryDir temp;
