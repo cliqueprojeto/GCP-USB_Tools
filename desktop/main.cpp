@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
     }
     QApplication app(argc, argv);
     app.setApplicationName("GCP-USB-TOOLS");
-    app.setApplicationVersion("1.1.0-rc.1");
+    app.setApplicationVersion("1.1.0");
     app.setOrganizationName("Gestão Cultural Pro");
     class Window : public QWidget {
     public:
