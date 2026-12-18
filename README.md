@@ -5,7 +5,7 @@
 **Um canivete suíço para pendrives, cartões e discos — simples, em português e com visual do seu desktop.**
 
 [![Licença: GPL v3](https://img.shields.io/badge/Licença-GPLv3-blue.svg)](LICENSE)
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.1-green.svg)](../../releases/latest)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.1.0-green.svg)](../../releases/latest)
 [![Plataformas](https://img.shields.io/badge/plataformas-Linux%20%7C%20macOS%20%7C%20Windows-blue.svg)](#instalação)
 
 ![Gravar imagem](docs/screenshots/01-gravar.png)
@@ -16,9 +16,9 @@
 
 ## O que ele faz
 
-Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um pendrive que parou de montar — e até preparar a instalação do macOS num PC (Hackintosh). Tudo numa janela só, guiada pelo teclado, sem linha de comando e sem susto: **o disco do sistema em uso nunca aparece** na lista, então você não apaga o lugar errado.
+Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um pendrive que parou de montar — e até preparar a instalação do macOS num PC (Hackintosh). O aplicativo filtra o disco do sistema na seleção do destino. Confira a unidade escolhida antes de gravar.
 
-## Prévia 1.1.0 para macOS e Windows
+## 1.1.0 para macOS e Windows
 
 Selecione um disco externo para gravar uma imagem bruta, formatar em exFAT ou FAT32 com GPT, fazer backup ou recuperar dados. Para clonar, selecione **primeiro o destino**, clique em **Clonar para cá** e escolha a origem. Confira o modelo, a capacidade e o identificador antes de confirmar. Gravação, formatação e clonagem apagam dados no destino.
 
@@ -53,19 +53,19 @@ Selecione um disco externo para gravar uma imagem bruta, formatar em exFAT ou FA
 
 ### macOS e Windows
 
-Os instaladores de desenvolvimento estão nos artefatos das execuções concluídas do [GitHub Actions](../../actions). Extraia o ZIP da sua plataforma.
+Escolha o instalador da **[versão 1.1.0](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/tag/v1.1.0)** para o seu computador.
 
-- **Mac Intel** — abra o DMG x86_64 e arraste o aplicativo para Aplicativos.
-- **Mac com chip Apple** — use o DMG arm64. Os dois pacotes para Mac usam assinatura local de desenvolvimento e ainda dependem de notarização para distribuição pública.
-- **Windows x64** — abra o instalador Setup.exe e siga o assistente. A instalação vale para o usuário atual.
+- **[Mac Intel](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-macOS-x86_64.dmg)** — abra o DMG x86_64 e arraste o aplicativo para Aplicativos.
+- **[Mac com chip Apple](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-macOS-arm64.dmg)** — use o DMG arm64. Os dois pacotes para Mac usam assinatura local de desenvolvimento e ainda dependem de notarização para distribuição pública.
+- **[Windows x64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-Windows-x64-Setup.exe)** — abra o instalador Setup.exe e siga o assistente. A instalação vale para o usuário atual.
 
-O sistema solicita autorização administrativa nas operações de disco. As edições de desenvolvimento precisam de validação em mídia física. Use discos descartáveis para testar.
+O instalador Windows ainda não tem assinatura comercial. O sistema solicita autorização administrativa nas operações de disco. Os testes usaram discos virtuais. Ainda falta validar a gravação e o boot em mídia física. Teste primeiro com discos descartáveis.
 
 ### Linux
 
-> Requisitos: um Linux recente com **Qt 6**, **udisks2** e **polkit** (presentes na maioria das distribuições).
+> Requisitos: um Linux recente com **Qt 6.8 com Qt Quick e SVG**, **udisks2** e **polkit** (presentes na maioria das distribuições).
 
-1. Baixe o pacote mais recente em **[Releases](../../releases/latest)**: `gcp-usb-tools-<versão>-linux-x86_64.tar.gz`.
+1. Baixe a [versão 1.1.0 para Linux x86_64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/gcp-usb-tools-1.1.0-linux-x86_64.tar.gz).
 2. Extraia e rode o instalador:
    ```bash
    tar -xf gcp-usb-tools-*-linux-x86_64.tar.gz
@@ -78,17 +78,17 @@ Para remover: `./desinstalar.sh` (ou o atalho de desinstalação no menu).
 
 ## Atualizações
 
-**O aplicativo consulta a última versão estável ao abrir.** Ao abrir, ele verifica se há uma versão nova e, se houver, mostra um aviso no topo: um clique em **"Atualizar agora"** baixa, confere a integridade (SHA‑256) e instala por cima — **sem desinstalar e sem terminal**. Depois é só **"Reiniciar agora"**. No Windows e macOS, a opção de atualizar e reiniciar aparece quando há um instalador mais recente para a plataforma. Você também pode checar quando quiser em **"Verificar atualizações"**, ao lado da versão.
+Ao abrir, o aplicativo consulta a versão estável do GitHub. Você também pode clicar em **Verificar atualizações**. Quando há uma versão nova para o sistema, o aplicativo oferece o download, confere a integridade do pacote e instala a atualização. No Linux, clique em **Reiniciar agora** ao terminar. No Windows e no macOS, o aplicativo reinicia após a atualização.
 
-As versões também ficam disponíveis em **[Releases](../../releases/latest)** para instalação manual.
+Quem usa a versão 1.0.1 no Linux ou a 1.1.0-rc.1 pode atualizar pelo aplicativo sem desinstalar a versão anterior.
 
 ![Aviso de atualização](docs/screenshots/05-atualizacao.png)
 
 ## Privacidade e segurança
 
-- O **disco do sistema em uso nunca é mostrado** — impossível apagar por engano.
+- A seleção de destino exclui o disco identificado como disco do sistema.
 - Operações de escrita no disco pedem autorização do sistema; nada roda escondido como administrador.
-- Seus **originais nunca são alterados**: imagens e arquivos são apenas lidos.
+- A montagem de imagens usa o modo somente leitura. O editor de EFI guarda uma cópia de config.plist antes de gravar mudanças.
 - A edição Linux **segue o tema e o idioma do seu desktop**, claro ou escuro, automaticamente.
 
 ## Plataformas
@@ -96,8 +96,8 @@ As versões também ficam disponíveis em **[Releases](../../releases/latest)** 
 | Sistema | Situação |
 |---|---|
 | 🐧 **Linux (x86_64)** | ✅ Suportado |
-| Windows x64 | Prévia 1.1.0 |
-| macOS Intel e Apple Silicon | Prévia 1.1.0 |
+| Windows x64 | 1.1.0 |
+| macOS Intel e Apple Silicon | 1.1.0 |
 
 ## Licença
 
