@@ -128,6 +128,12 @@ public:
     QVariantMap hackReport() const { return m_hackReport; }
     bool scanning() const { return m_scanning; }
     Q_INVOKABLE void scanHardware();
+    // Downloads OpenCore and the kexts and writes a ready EFI folder for the
+    // scanned machine. efiResult carries the result (path, manual kexts, notes).
+    Q_PROPERTY(QVariantMap efiResult READ efiResult NOTIFY efiResultChanged)
+    QVariantMap efiResult() const { return m_efiResult; }
+    Q_INVOKABLE void chooseEfiTarget();
+    Q_INVOKABLE void buildEfi(const QString &dir);
 
     // Password recovery for the user's own locked file (see passwordtools.h).
     Q_PROPERTY(QVariantMap passwordFile READ passwordFile NOTIFY passwordChanged)
@@ -165,6 +171,7 @@ signals:
     void reportsChanged();
     void passwordChanged();
     void hackReportChanged();
+    void efiResultChanged();
     void windowsOptionsChanged();
     void hashChanged();
     void stateChanged();
@@ -210,6 +217,7 @@ private:
     QVariantMap m_passwordFile;
     QString m_recoveredPassword;
     QVariantMap m_hackReport;
+    QVariantMap m_efiResult;
     bool m_scanning = false;
     void runLocal(const QString &operation, const QString &stage, std::function<QString(const std::atomic_bool &, std::function<void(qint64, qint64)>)> work,
                   std::function<void()> after = {});

@@ -19,8 +19,10 @@
 #include "backend.h"
 #include "devices.h"
 #include "efimanager.h"
+#include "efibuild.h"
 #include "hackmatch.h"
 #include "hwscan.h"
+#include "plist.h"
 #include "helper.h"
 #include "imageinfo.h"
 #include "opencore.h"
@@ -476,6 +478,68 @@ private slots:
         QVERIFY(report.value("verdict").toString() != "unsupported");
         // NootedRed tops out at Sequoia, so the ceiling is Sequoia, not Tahoe.
         QCOMPARE(report.value("maxMacos").toMap().value("id").toString(), QString("sequoia"));
+    }
+
+    void efibuildSetsTheAmdCoreCount() {
+        // The algrey core-count patch leaves byte 1 of Replace at zero.
+        const QVariantList raw{
+            QVariantMap{{"Comment", "algrey | Force cpuid_cores_per_package | 13.3+"},
+                        {"Replace", QByteArray::fromHex("ba00000000")},
+                        {"Find", QByteArray::fromHex("c1e81a0000")}},
+            QVariantMap{{"Comment", "some other patch"},
+                        {"Replace", QByteArray::fromHex("9090909090")}}};
+        const QVariantList out = EfiBuild::amdCorePatches(raw, 8);
+        QCOMPARE(out.at(0).toMap().value("Replace").toByteArray().at(1), char(8));
+        QVERIFY(out.at(0).toMap().value("Enabled").toBool());
+        // An unrelated patch keeps its bytes.
+        QCOMPARE(out.at(1).toMap().value("Replace").toByteArray(), QByteArray::fromHex("9090909090"));
+    }
+
+    void efibuildAssemblesAValidConfig() {
+        // A minimal stand-in for OpenCore's Sample.plist structure.
+        // Like OpenCore's Sample.plist, the Quirks dicts list every valid key
+        // up front (here the ones the test checks), so the builder can fill them.
+        const QVariantMap sample{
+            {"ACPI", QVariantMap{{"Add", QVariantList{}}}},
+            {"Booter", QVariantMap{{"Quirks", QVariantMap{{"RebuildAppleMemoryMap", false}}}}},
+            {"Kernel", QVariantMap{{"Add", QVariantList{}}, {"Patch", QVariantList{}},
+                                   {"Quirks", QVariantMap{{"ProvideCurrentCpuInfo", false},
+                                                          {"DisableIoMapper", false}}}}},
+            {"Misc", QVariantMap{{"Boot", QVariantMap{}}, {"Debug", QVariantMap{}}, {"Security", QVariantMap{}}}},
+            {"NVRAM", QVariantMap{{"Add", QVariantMap{{"7C436110-AB2A-4BBB-A880-FE41995C9F82", QVariantMap{}}}}}},
+            {"PlatformInfo", QVariantMap{{"Generic", QVariantMap{}}}},
+            {"UEFI", QVariantMap{{"Drivers", QVariantList{}}, {"Quirks", QVariantMap{}}}}};
+        const QVariantMap db = HackMatch::database();
+        const QVariantList kextAdd{QVariantMap{{"BundlePath", "Lilu.kext"}, {"Enabled", true}}};
+        const QVariantMap config = EfiBuild::assembleConfig(
+            sample, db.value("quirks").toMap(), "amd-zen-laptop",
+            "-v keepsyms=1 debug=0x100 alcid=11", "MacBookPro16,3", kextAdd,
+            {"SSDT-EC-USBX.aml"}, {"OpenRuntime.efi", "HfsPlus.efi"},
+            {}, "C02ABC", "C02XYZ", "1234-UUID", QByteArray::fromHex("001122334455"));
+
+        // The identity landed.
+        const QVariantMap generic = config.value("PlatformInfo").toMap().value("Generic").toMap();
+        QCOMPARE(generic.value("SystemProductName").toString(), QString("MacBookPro16,3"));
+        QCOMPARE(generic.value("SystemSerialNumber").toString(), QString("C02ABC"));
+        QCOMPARE(generic.value("ROM").toByteArray(), QByteArray::fromHex("001122334455"));
+        // Boot args and the quirks reached the right places.
+        const QVariantMap boot = config.value("NVRAM").toMap().value("Add").toMap()
+                                     .value("7C436110-AB2A-4BBB-A880-FE41995C9F82").toMap();
+        QVERIFY(boot.value("boot-args").toString().contains("alcid=11"));
+        QVERIFY(config.value("Kernel").toMap().value("Quirks").toMap().value("ProvideCurrentCpuInfo").toBool());
+        QVERIFY(config.value("Booter").toMap().value("Quirks").toMap().value("RebuildAppleMemoryMap").toBool());
+        // The advisory "true if VT-d…" string was NOT written as DisableIoMapper.
+        QVERIFY(config.value("Kernel").toMap().value("Quirks").toMap()
+                    .value("DisableIoMapper").typeId() != QMetaType::QString);
+        // Kexts, drivers and ACPI are listed.
+        QCOMPARE(config.value("Kernel").toMap().value("Add").toList().size(), 1);
+        QCOMPARE(config.value("UEFI").toMap().value("Drivers").toList().size(), 2);
+        QCOMPARE(config.value("ACPI").toMap().value("Add").toList().first().toMap().value("Path").toString(),
+                 QString("SSDT-EC-USBX.aml"));
+        // And the whole thing round-trips through the plist serializer.
+        QString error;
+        const QByteArray xml = Plist::serialize(config);
+        QVERIFY2(!Plist::parse(xml, &error).toMap().isEmpty(), qPrintable(error));
     }
 
     void hardwareScanReadsRealParts() {

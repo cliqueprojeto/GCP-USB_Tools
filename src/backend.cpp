@@ -1,5 +1,7 @@
 #include "backend.h"
 
+#include "efibuild.h"
+
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -258,6 +260,52 @@ void Backend::picked(const QString &purpose, const QUrl &url) {
         runHelper("recover", {"--device", drive().value("path").toString(), "--output", path, "--owner", owner()});
     else if (purpose == "password")
         setPasswordFile(path);
+    else if (purpose == "efibuild")
+        buildEfi(path);
+}
+
+void Backend::chooseEfiTarget() {
+    if (!m_picker || m_hackReport.isEmpty())
+        return;
+    FilePicker::Request request;
+    request.purpose = "efibuild";
+    request.directory = true;
+    request.title = tr("Choose where to put the EFI folder");
+    request.startFolder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    m_picker->pick(request);
+}
+
+void Backend::buildEfi(const QString &dir) {
+    if (busy() || m_hackReport.isEmpty()
+        || m_hackReport.value("verdict").toString() == "unsupported")
+        return;
+    m_efiResult.clear();
+    emit efiResultChanged();
+    const QVariantMap report = m_hackReport;
+    const QVariantMap db = HackMatch::database();
+    auto result = std::make_shared<EfiBuild::Outcome>();
+    runLocal("efibuild", "efibuild",
+             [this, report, db, dir, result](const std::atomic_bool &cancelled, auto progress) -> QString {
+                 *result = EfiBuild::build(report, db, dir,
+                     [this, &progress](const QString &stage, int percent, const QString &detail) {
+                         progress(percent, 100);
+                         // Show the human step text while it runs.
+                         QMetaObject::invokeMethod(this, [this, stage, detail] {
+                             m_detail = detail.isEmpty() ? stage : stage + " " + detail;
+                             emit stateChanged();
+                         }, Qt::QueuedConnection);
+                     }, cancelled);
+                 if (!result->ok)
+                     return result->error.isEmpty() ? QStringLiteral("cancelled") : result->error;
+                 return {};
+             },
+             [this, result] {
+                 if (!result->ok)
+                     return;
+                 m_efiResult = QVariantMap{{"efiPath", result->efiPath}, {"ocVersion", result->ocVersion},
+                                           {"manual", result->manual}, {"notes", result->notes}};
+                 emit efiResultChanged();
+             });
 }
 
 void Backend::computeHash() {
@@ -608,6 +656,8 @@ QString Backend::status() const {
         return tr("Installing the tools…");
     if (m_stage == "answers")
         return tr("Adding the Windows Setup options…");
+    if (m_stage == "efibuild")
+        return m_detail.isEmpty() ? tr("Building the EFI folder…") : m_detail;
     if (m_outcome == Succeeded)
         return tr("Done. The drive is ready.");
     if (m_outcome == Failed)

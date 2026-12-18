@@ -14,11 +14,15 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <atomic>
 #include <cstring>
 
 #include "backend.h"
+#include "efibuild.h"
 #include "efimanager.h"
+#include "hackmatch.h"
 #include "helper.h"
+#include "hwscan.h"
 #include "portalfilepicker.h"
 #include "theme.h"
 #include "translator.h"
@@ -33,10 +37,44 @@ int main(int argc, char *argv[]) {
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "--help") == 0)) {
         std::puts("gcp-usb-tools 1.0.0 — Bruno Albertini | Gestão Cultural Pro\n"
                   "Usage: gcp-usb-tools [--write | --mount | --extract | --hash] [image]\n"
-                  "  --write    open the image on the Write page\n"
-                  "  --mount    mount the image read-only and open it in Files\n"
-                  "  --extract  extract everything in the image to a folder\n"
-                  "  --hash     calculate the image's SHA-256");
+                  "  --write       open the image on the Write page\n"
+                  "  --mount       mount the image read-only and open it in Files\n"
+                  "  --extract     extract everything in the image to a folder\n"
+                  "  --hash        calculate the image's SHA-256\n"
+                  "  --build-efi DIR  scan this computer and build an OpenCore EFI into DIR");
+        return 0;
+    }
+    // Scans this machine, then downloads and assembles an OpenCore EFI for it.
+    // Runs without a window, so agents and scripts can drive it.
+    if (argc > 1 && std::strcmp(argv[1], "--build-efi") == 0) {
+        QCoreApplication app(argc, argv);
+        if (argc < 3) {
+            std::fputs("gcp-usb-tools: --build-efi needs a destination folder\n", stderr);
+            return 2;
+        }
+        const QVariantMap db = HackMatch::database();
+        const QVariantMap report = HackMatch::evaluate(HwScan::scan(), db);
+        if (report.value("verdict").toString() == "unsupported") {
+            std::fputs("gcp-usb-tools: this computer can't run macOS as it is\n", stderr);
+            return 1;
+        }
+        std::atomic_bool cancelled{false};
+        const EfiBuild::Outcome out = EfiBuild::build(
+            report, db, app.arguments().at(2),
+            [](const QString &stage, int percent, const QString &detail) {
+                std::fprintf(stderr, "[%3d%%] %s %s\n", percent, qUtf8Printable(stage), qUtf8Printable(detail));
+            },
+            cancelled);
+        if (!out.ok) {
+            std::fprintf(stderr, "gcp-usb-tools: %s\n", qUtf8Printable(out.error));
+            return 1;
+        }
+        std::fprintf(stdout, "EFI written to %s (OpenCore %s)\n",
+                     qUtf8Printable(out.efiPath), qUtf8Printable(out.ocVersion));
+        if (!out.manual.isEmpty())
+            std::fprintf(stdout, "Add by hand: %s\n", qUtf8Printable(out.manual.join(", ")));
+        for (const QString &note : out.notes)
+            std::fprintf(stdout, "Note: %s\n", qUtf8Printable(note));
         return 0;
     }
 

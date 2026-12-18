@@ -242,6 +242,72 @@ ColumnLayout {
         }
     }
 
+    // Build the EFI automatically from the diagnosis.
+    PanelCard {
+        Layout.fillWidth: true
+        visible: page.hasReport && page.report.verdict !== "unsupported"
+        title: qsTr("Build the EFI automatically")
+        subtitle: qsTr("Downloads OpenCore and every kext above from their official releases and writes a ready EFI folder with config.plist, the quirks, the patches, the SMBIOS and the boot arguments for this computer. The ones marked “you add” are left for you to add by hand.")
+
+        AccentButton {
+            objectName: "buildEfi"
+            Layout.fillWidth: true
+            text: qsTr("Build the EFI folder…")
+            enabled: !backend.busy
+            onClicked: backend.chooseEfiTarget()
+        }
+
+        // The result: where it landed, and anything to add or check.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            visible: backend.efiResult.efiPath !== undefined
+            implicitHeight: resultCol.implicitHeight + 24
+            radius: Math.min(6, theme.radius)
+            color: Qt.rgba(theme.colors.green ? theme.colors.green.r : 0.3,
+                           theme.colors.green ? theme.colors.green.g : 0.7,
+                           theme.colors.green ? theme.colors.green.b : 0.3, 0.12)
+            ColumnLayout {
+                id: resultCol
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+                Label {
+                    Layout.fillWidth: true
+                    text: backend.efiResult.efiPath !== undefined
+                          ? qsTr("EFI ready with OpenCore %1.").arg(backend.efiResult.ocVersion || "")
+                          : ""
+                    font.bold: true
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: (backend.efiResult.manual || []).length > 0
+                    text: qsTr("Add by hand on the EFI & Kexts page: %1").arg((backend.efiResult.manual || []).join(", "))
+                    wrapMode: Text.Wrap
+                    color: theme.colors.yellow || theme.foreground
+                    font.pixelSize: 12
+                }
+                Repeater {
+                    model: backend.efiResult.notes || []
+                    delegate: Label {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: "• " + modelData
+                        wrapMode: Text.Wrap
+                        color: theme.colors.muted || theme.foreground
+                        font.pixelSize: 11
+                    }
+                }
+                QuietButton {
+                    text: qsTr("Open in Files")
+                    iconName: "folder"
+                    onClicked: backend.openFolder(backend.efiResult.efiPath)
+                }
+            }
+        }
+    }
+
     Label {
         Layout.fillWidth: true
         visible: page.hasReport

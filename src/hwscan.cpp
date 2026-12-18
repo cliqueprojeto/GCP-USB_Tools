@@ -24,9 +24,11 @@ QString bareId(const QString &sysValue) {
 }
 
 QVariantMap readCpu() {
-    QVariantMap cpu{{"vendor", "other"}, {"family", 0}, {"model", 0}, {"modelHex", ""}, {"name", ""}, {"cores", 0}};
+    QVariantMap cpu{{"vendor", "other"}, {"family", 0}, {"model", 0}, {"modelHex", ""}, {"name", ""},
+                    {"cores", 0}, {"threads", 0}};
     const QString info = readFile("/proc/cpuinfo");
-    int cores = 0;
+    int threads = 0;
+    int physical = 0;
     for (const QString &line : info.split('\n')) {
         const QString key = line.section(':', 0, 0).trimmed();
         const QString value = line.section(':', 1).trimmed();
@@ -38,10 +40,14 @@ QVariantMap readCpu() {
             cpu["model"] = value.toInt();
         else if (key == "model name" && cpu.value("name").toString().isEmpty())
             cpu["name"] = value;
+        else if (key == "cpu cores" && physical == 0)
+            physical = value.toInt();        // physical cores per socket
         else if (key == "processor")
-            ++cores;
+            ++threads;                        // one line per logical thread
     }
-    cpu["cores"] = cores;
+    // AMD's cpuid patch needs the physical core count; fall back to threads.
+    cpu["cores"] = physical > 0 ? physical : threads;
+    cpu["threads"] = threads;
     cpu["modelHex"] = QStringLiteral("0x%1").arg(cpu.value("model").toInt(), 0, 16).toUpper().replace("0X", "0x");
     return cpu;
 }
