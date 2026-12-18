@@ -9,6 +9,12 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+if(APPLE OR GCP_MACOS_PREVIEW)
+  enable_testing()
+  add_subdirectory(macos)
+  return()
+endif()
+
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
 
 # Everything but main.cpp, shared by the app and the tests, so each source

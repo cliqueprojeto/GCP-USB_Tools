@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ "$(uname -s)" == Darwin ]] || { echo "Execute no macOS com Qt 6 e Xcode." >&2; exit 1; }
+arch=${1:-x86_64}
+case "$arch" in
+  x86_64|arm64) ;;
+  *) echo "Arquitetura inválida" >&2; exit 2 ;;
+esac
+build="build/mac-$arch"
+cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch"
+cmake --build "$build" --parallel 3
+ctest --test-dir "$build" --output-on-failure --no-tests=error
+mkdir -p dist
+stage=$(mktemp -d "$build/package.XXXXXX")
+app="$stage/GCP-USB-TOOLS.app"
+ditto "$build/macos/gcp-usb-tools.app" "$app"
+macdeployqt "$app" -always-overwrite
+lipo -verify_arch "$arch" "$app/Contents/MacOS/gcp-usb-tools"
+codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"
+ln -s /Applications "$stage/Applications"
+image="GCP-USB-TOOLS-macOS-$arch.dmg"
+hdiutil create -ov -format UDZO -volname GCP-USB-TOOLS -srcfolder "$stage" "dist/$image"
+hdiutil verify "dist/$image"
+cd dist
+shasum -a 256 "$image" > "$image.sha256"
