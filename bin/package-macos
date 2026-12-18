@@ -12,10 +12,10 @@ cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ar
 cmake --build "$build" --parallel 3
 ctest --test-dir "$build" --output-on-failure --no-tests=error
 mkdir -p dist
-stage=$(mktemp -d "$build/package.XXXXXX")
+stage=$(mktemp -d "$PWD/$build/package.XXXXXX")
 app="$stage/gcp-usb-tools.app"
 ditto "$build/macos/gcp-usb-tools.app" "$app"
-macdeployqt "$app" -always-overwrite -no-codesign
+macdeployqt "$app" -always-overwrite
 lipo -verify_arch "$arch" "$app/Contents/MacOS/gcp-usb-tools"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"

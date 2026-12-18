@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [port/macos-intel]
+    paths-ignore: ["macos/**", "bin/package-macos", ".github/workflows/macos.yml"]
 permissions:
   contents: read
 jobs:
