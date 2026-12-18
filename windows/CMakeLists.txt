@@ -4,10 +4,10 @@ if(MSVC)
 endif()
 add_library(windows_storage STATIC storage.cpp ../desktop/storage.cpp ../src/imageinfo.cpp
     ../desktop/operations.cpp ../src/plist.cpp ../src/opencore.cpp
-    ../src/updater.cpp ../src/efimanager.cpp ../src/filepicker.h)
+    ../src/efibuild.cpp ../src/hackmatch.cpp ../src/updater.cpp ../src/efimanager.cpp ../src/filepicker.h)
 target_include_directories(windows_storage PUBLIC ../desktop ../src)
 target_link_libraries(windows_storage PUBLIC Qt6::Core)
-add_executable(gcp-usb-tools WIN32 ../desktop/main.cpp ../desktop/efi.cpp)
+add_executable(gcp-usb-tools WIN32 ../desktop/main.cpp ../desktop/efi.cpp ../desktop/database.qrc)
 target_link_libraries(gcp-usb-tools PRIVATE windows_storage Qt6::Widgets Qt6::Concurrent)
 add_executable(windows_storage_tests storage_tests.cpp)
 target_link_libraries(windows_storage_tests PRIVATE windows_storage Qt6::Test)

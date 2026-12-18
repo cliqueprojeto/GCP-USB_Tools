@@ -1,5 +1,8 @@
 #include "operations.h"
 #include "efi.h"
+#include "efibuild.h"
+#include "hackmatch.h"
+#include <QTemporaryDir>
 #include "updater.h"
 #include <QTimer>
 #include <QInputDialog>
@@ -83,6 +86,8 @@ int main(int argc, char **argv) {
     auto *toolsLayout = new QHBoxLayout(tools);
     auto *efi = new QPushButton("OpenCore e kexts…");
     auto *hardware = new QPushButton("Diagnóstico de hardware");
+    auto *buildEfi = new QPushButton("Criar EFI Intel…");
+    toolsLayout->addWidget(buildEfi);
     toolsLayout->addWidget(efi);
     toolsLayout->addWidget(hardware);
     auto *check = new QPushButton("Verificar atualizações");
@@ -139,8 +144,8 @@ int main(int argc, char **argv) {
     };
     QObject::connect(list, &QListWidget::currentRowChanged, &window, updateButtons);
     bool reloadDisks = false;
-    auto start = [&](QString message, std::function<Response()> task, bool reload = false) {
-        window.working = !message.startsWith("Buscando discos");
+    auto start = [&](QString message, std::function<Response()> task, bool reload = false, bool protect = true) {
+        window.working = protect;
         tools->setEnabled(false);
         download->setEnabled(false);
         devices->setEnabled(false);
@@ -189,7 +194,7 @@ int main(int argc, char **argv) {
             if (result.disks.isEmpty() && result.message.isEmpty())
                 result.message = "Nenhum disco externo encontrado.";
             return result;
-        }, true);
+        }, true, false);
     });
     QObject::connect(open, &QPushButton::clicked, &window, [&] {
         for (const auto &folder : disks.at(list->currentRow()).volumes)
@@ -251,6 +256,65 @@ int main(int argc, char **argv) {
             if (result.message.isEmpty())
                 result.message = "Imagem desmontada.";
             return result;
+        });
+    });
+    QObject::connect(buildEfi, &QPushButton::clicked, &window, [&] {
+        const auto db = HackMatch::database();
+        QStringList choices;
+        QList<QVariantMap> reports;
+        for (const auto &entry : db.value("intelCpu").toList()) {
+            const auto profile = entry.toMap();
+            const auto models = profile.value("cpuModelHex").toList();
+            if (models.isEmpty())
+                continue;
+            for (const auto &type : {QString("desktop"), QString("laptop")}) {
+                if (profile.value(type + "Smbios").toString().isEmpty())
+                    continue;
+                const QVariantMap cpu{{"vendor", "intel"}, {"model", models.first()},
+                                      {"name", profile.value("codename")}};
+                auto single = db;
+                single.insert("intelCpu", QVariantList{profile});
+                const auto report = HackMatch::evaluate({{"machine", QVariantMap{{"type", type}}},
+                                                         {"cpu", cpu}}, single);
+                if (report.value("config").toString().isEmpty() || report.value("smbios").toString().isEmpty())
+                    continue;
+                choices << profile.value("codename").toString() + " · " + type + " · " + report.value("smbios").toString();
+                reports << report;
+            }
+        }
+        if (choices.isEmpty()) {
+            status->setText("Nenhum perfil Intel disponível.");
+            return;
+        }
+        const auto profile = QInputDialog::getItem(&window, "OpenCore para PC Intel",
+            "Escolha o hardware de destino. Revise GPU, rede, áudio e USB antes de iniciar pelo disco.",
+            choices, 0, false);
+        if (profile.isEmpty())
+            return;
+        const auto dest = QFileDialog::getExistingDirectory(&window, "Pasta para a nova EFI");
+        if (dest.isEmpty())
+            return;
+        start("Baixando OpenCore e preparando a EFI…", [dest, report = reports.at(choices.indexOf(profile)), db] {
+            Response response;
+            QTemporaryDir work(dest + "/.gcp-efi-XXXXXX");
+            if (!work.isValid() || QFileInfo::exists(dest + "/EFI")) {
+                response.message = "Escolha uma pasta gravável sem uma EFI existente.";
+                return response;
+            }
+            const std::atomic_bool cancelled{false};
+            const auto result = EfiBuild::build(report, db, work.path(), {}, cancelled);
+            if (!result.ok) {
+                response.message = result.error;
+                return response;
+            }
+            if (!QDir().rename(result.efiPath, dest + "/EFI")) {
+                response.message = "Não foi possível salvar a nova pasta EFI.";
+                return response;
+            }
+            response.folder = dest + "/EFI";
+            response.message = "OpenCore " + result.ocVersion + " · Revise o perfil antes de usar.\n"
+                               + result.notes.join("\n") + "\n" + result.manual.join(", ");
+            return response;
         });
     });
     QObject::connect(efi, &QPushButton::clicked, &window, [&] { manageEfi(&window); });

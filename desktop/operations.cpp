@@ -9,7 +9,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QStorageInfo>
-#include <QTemporaryDir>
+#include <algorithm>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <winioctl.h>
@@ -18,6 +18,7 @@
 #include <fcntl.h>
 #elif defined(Q_OS_MACOS)
 #include <unistd.h>
+#include <sys/stat.h>
 #endif
 
 namespace DesktopStorage {
@@ -254,6 +255,19 @@ static QString perform(Job job) {
     } else if (!openDevice(output, job.disk, true)) {
         return "Não foi possível abrir o destino para gravação.";
     }
+#ifdef Q_OS_MACOS
+    if (backup) {
+        // Backups created through osascript must be private to the requesting user.
+        struct stat console{};
+        if (::stat("/dev/console", &console) != 0 || console.st_uid == 0)
+            return "Não foi possível identificar o usuário da sessão.";
+        for (QFile *file : {&output, &log}) {
+            if (file->isOpen() && (::fchmod(file->handle(), 0600) != 0
+                || ::fchown(file->handle(), console.st_uid, console.st_gid) != 0))
+                return "Não foi possível definir o proprietário da imagem.";
+        }
+    }
+#endif
     error = copyVerified(input, output, bytes, log.isOpen() ? &log : nullptr);
     if (backup && (error.isEmpty() || error.startsWith("Recuperação parcial"))) {
         output.close();
@@ -275,6 +289,9 @@ int helper(const QString &encoded) {
     };
     Job job{request["action"].toString(), decode(request["disk"].toObject()),
             decode(request["source"].toObject()), request["file"].toString(), request["format"].toString()};
+#ifdef Q_OS_MACOS
+    ::umask(0077);
+#endif
     const auto error = perform(job);
     if (!error.isEmpty()) {
 #ifdef Q_OS_WIN

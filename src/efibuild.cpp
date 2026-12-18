@@ -2,6 +2,7 @@
 
 #include "plist.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -30,7 +31,16 @@ bool run(const QString &program, const QStringList &args, const std::atomic_bool
          QByteArray *out = nullptr, int timeoutMs = 600000) {
     QProcess process;
     process.setProcessChannelMode(out ? QProcess::SeparateChannels : QProcess::MergedChannels);
-    process.start(program, args);
+#ifdef Q_OS_WIN
+    if (program == "unzip") {
+        if (args.size() != 4 || !QDir().mkpath(args.last()))
+            return false;
+        process.start(QDir::rootPath() + "Windows/System32/tar.exe", {"-xf", args.at(1), "-C", args.last()});
+    } else
+#endif
+    {
+        process.start(program, args);
+    }
     if (!process.waitForStarted(10000))
         return false;
     QElapsedTimer timer;
@@ -56,7 +66,7 @@ bool download(const QString &url, const QString &dest, const std::atomic_bool &c
 }
 
 // Finds a release asset whose name matches a regex, newest release first.
-QString assetUrl(const QString &repo, const QString &assetRegex, const std::atomic_bool &cancelled) {
+QString assetUrl(const QString &repo, const QString &assetRegex, const std::atomic_bool &cancelled, QString *digest = nullptr) {
     QByteArray body;
     const QString api = QStringLiteral("https://api.github.com/repos/%1/releases/latest").arg(repo);
     if (!run("curl", {"-sSL", "--fail", "-A", "gcp-usb-tools",
@@ -66,8 +76,11 @@ QString assetUrl(const QString &repo, const QString &assetRegex, const std::atom
     const QRegularExpression re(assetRegex);
     for (const QJsonValue &a : assets) {
         const QString name = a.toObject().value("name").toString();
-        if (re.match(name).hasMatch())
+        if (re.match(name).hasMatch()) {
+            if (digest)
+                *digest = a.toObject().value("digest").toString();
             return a.toObject().value("browser_download_url").toString();
+        }
     }
     return {};
 }
@@ -274,13 +287,20 @@ Outcome build(const QVariantMap &report, const QVariantMap &db, const QString &d
 
     // 1. OpenCore itself.
     step(QObject::tr("Downloading OpenCore…"), 2, QStringLiteral("acidanthera/OpenCorePkg"));
-    const QString ocUrl = assetUrl("acidanthera/OpenCorePkg", "-RELEASE\\.zip$", cancelled);
+    QString digest;
+    const QString ocUrl = assetUrl("acidanthera/OpenCorePkg", "-RELEASE\\.zip$", cancelled, &digest);
     if (ocUrl.isEmpty())
         return fail(QObject::tr("Could not find the latest OpenCore release"));
     result.ocVersion = releaseTag("acidanthera/OpenCorePkg", cancelled);
     const QString ocZip = root + "/opencore.zip";
     if (!download(ocUrl, ocZip, cancelled))
         return stopped() ? fail(QString()) : fail(QObject::tr("Could not download OpenCore"));
+    QFile archive(ocZip);
+    QCryptographicHash checksum(QCryptographicHash::Sha256);
+    if (!archive.open(QIODevice::ReadOnly) || !checksum.addData(&archive)
+        || digest != "sha256:" + QString::fromLatin1(checksum.result().toHex()))
+        return fail(QObject::tr("The downloaded file failed its integrity check. Nothing was changed."));
+    archive.close();
     const QString ocDir = root + "/opencore";
     if (!run("unzip", {"-oq", ocZip, "-d", ocDir}, cancelled))
         return fail(QObject::tr("Could not unpack OpenCore"));
@@ -413,7 +433,13 @@ Outcome build(const QVariantMap &report, const QVariantMap &db, const QString &d
 
     // 6. SMBIOS identity from macserial.
     step(QObject::tr("Generating the machine identity…"), 85, report.value("smbios").toString());
+#if defined(Q_OS_WIN)
+    const QString macserial = ocDir + "/Utilities/macserial/macserial.exe";
+#elif defined(Q_OS_MACOS)
+    const QString macserial = ocDir + "/Utilities/macserial/macserial";
+#else
     const QString macserial = ocDir + "/Utilities/macserial/macserial.linux";
+#endif
     QFile::setPermissions(macserial, QFile::permissions(macserial) | QFileDevice::ExeOwner);
     QByteArray serialOut;
     QString serial, mlb;
@@ -451,7 +477,13 @@ Outcome build(const QVariantMap &report, const QVariantMap &db, const QString &d
 
     // 8. Validate, as a courtesy; a warning here is not fatal.
     step(QObject::tr("Checking the EFI…"), 97);
+#if defined(Q_OS_WIN)
+    const QString ocvalidate = ocDir + "/Utilities/ocvalidate/ocvalidate.exe";
+#elif defined(Q_OS_MACOS)
+    const QString ocvalidate = ocDir + "/Utilities/ocvalidate/ocvalidate";
+#else
     const QString ocvalidate = ocDir + "/Utilities/ocvalidate/ocvalidate.linux";
+#endif
     if (QFileInfo::exists(ocvalidate)) {
         QFile::setPermissions(ocvalidate, QFile::permissions(ocvalidate) | QFileDevice::ExeOwner);
         QByteArray report2;
