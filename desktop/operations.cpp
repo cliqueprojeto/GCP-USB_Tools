@@ -1,0 +1,320 @@
+#include "operations.h"
+#include "imageinfo.h"
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QStorageInfo>
+#include <QTemporaryDir>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <winioctl.h>
+#include <shellapi.h>
+#include <io.h>
+#include <fcntl.h>
+#elif defined(Q_OS_MACOS)
+#include <unistd.h>
+#endif
+
+namespace DesktopStorage {
+Result runLong(const QString &program, const QStringList &args) {
+    QProcess process;
+    process.start(program, args);
+    if (!process.waitForStarted() || !process.waitForFinished(-1))
+        return {{}, process.errorString()};
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        QString error = QString::fromUtf8(process.readAllStandardError()).trimmed();
+        if (error.isEmpty())
+            error = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+        return {{}, error.isEmpty() ? QStringLiteral("Operação recusada pelo sistema.") : error};
+    }
+    return {process.readAllStandardOutput(), {}};
+}
+
+static bool matches(const Disk &disk, const QList<Disk> &inventory) {
+    if (disk.uniqueId.isEmpty() || disk.size <= 0)
+        return false;
+    for (const auto &item : inventory)
+        if (disk.id == item.id && disk.uniqueId == item.uniqueId && disk.size == item.size
+            && disk.name == item.name)
+            return true;
+    return false;
+}
+
+QString validate(const Job &job, const QList<Disk> &inventory) {
+    if (!matches(job.disk, inventory))
+        return "Disco ausente ou identidade alterada. Atualize a lista.";
+    if (job.action == "clone") {
+        if (!matches(job.source, inventory) || job.source.id == job.disk.id
+            || job.source.uniqueId == job.disk.uniqueId)
+            return "Escolha dois discos externos distintos e conectados.";
+        if (job.disk.size < job.source.size)
+            return "O destino é menor que a origem.";
+    } else if (job.action == "format") {
+        if (!QStringList{"exFAT", "FAT32"}.contains(job.format))
+            return "Formato inválido.";
+    } else if (job.action == "write") {
+        QFileInfo info(job.file);
+        const auto image = ImageInfo::inspect(job.file);
+        if (!info.isFile() || !info.isReadable() || info.size() <= 0 || info.size() > job.disk.size
+            || info.size() % 512 || !image.value("compression").toString().isEmpty()
+            || !QStringList{"img", "iso", "raw", "bin", "dd"}.contains(info.suffix().toLower()))
+            return "Escolha uma imagem bruta ou ISO legível que caiba no destino e tenha setores completos.";
+    } else if (job.action == "backup" || job.action == "rescue") {
+        if (!QDir::isAbsolutePath(job.file) || !job.file.endsWith(".img", Qt::CaseInsensitive)
+            || QFileInfo::exists(job.file))
+            return "Escolha um arquivo .img novo.";
+        if (QStorageInfo(QFileInfo(job.file).absolutePath()).bytesAvailable() < job.disk.size)
+            return "Espaço insuficiente para a imagem.";
+    } else if (job.action != "efi") {
+        return "Operação desconhecida.";
+    }
+    if (job.action == "backup" || job.action == "rescue" || job.action == "write") {
+        const auto folder = QFileInfo(job.file).canonicalPath();
+        if (folder.isEmpty() || QFileInfo(job.file).isSymLink())
+            return "Caminho de arquivo inválido.";
+        for (const auto &item : inventory) {
+            if (item.id != job.disk.id)
+                continue;
+            for (const auto &volume : item.volumes)
+                if (QStorageInfo(folder).device() == QStorageInfo(volume).device())
+                    return "Salve a imagem em outro disco.";
+        }
+    }
+    return {};
+}
+
+QString copyVerified(QIODevice &input, QIODevice &output, qint64 bytes, QIODevice *badRanges) {
+    if (bytes <= 0 || &input == &output)
+        return "Origem inválida.";
+    QByteArray buffer(1024 * 1024, Qt::Uninitialized);
+    QCryptographicHash expected(QCryptographicHash::Sha256);
+    qint64 lost = 0;
+    for (qint64 pos = 0; pos < bytes;) {
+        qint64 count = qMin<qint64>(buffer.size(), bytes - pos);
+        if (input.read(buffer.data(), count) != count) {
+            if (!badRanges)
+                return QString("Erro de leitura no byte %1.").arg(pos);
+            // Retry in smaller units so one bad sector does not cost an entire MiB.
+            for (qint64 i = 0; i < count; i += 4096) {
+                const auto length = qMin<qint64>(4096, count - i);
+                if (input.seek(pos + i) && input.read(buffer.data() + i, length) == length)
+                    continue;
+                std::fill_n(buffer.data() + i, length, '\0');
+                const auto line = QByteArray::number(pos + i) + "," + QByteArray::number(length) + "\n";
+                if (badRanges->write(line) != line.size())
+                    return "Erro ao registrar setores ilegíveis.";
+                lost += length;
+            }
+            if (pos + count < bytes && !input.seek(pos + count))
+                return "O disco não responde. A imagem está incompleta.";
+        }
+        expected.addData(QByteArrayView(buffer.constData(), count));
+        if (output.write(buffer.constData(), count) != count)
+            return QString("Erro de gravação no byte %1. %2").arg(pos).arg(output.errorString());
+        pos += count;
+    }
+    if (auto *file = qobject_cast<QFile *>(&output); file && !file->flush())
+        return file->errorString();
+    if (!output.seek(0))
+        return "Falha ao iniciar a verificação.";
+    QCryptographicHash actual(QCryptographicHash::Sha256);
+    for (qint64 pos = 0; pos < bytes;) {
+        const auto count = qMin<qint64>(buffer.size(), bytes - pos);
+        if (output.read(buffer.data(), count) != count)
+            return "Falha ao reler o destino.";
+        actual.addData(QByteArrayView(buffer.constData(), count));
+        pos += count;
+    }
+    if (expected.result() != actual.result())
+        return "A verificação SHA-256 falhou.";
+    if (lost)
+        return QString("Recuperação parcial. %1 bytes ilegíveis foram preenchidos com zeros. Consulte o CSV.").arg(lost);
+    return {};
+}
+
+#ifdef Q_OS_WIN
+class VolumeLocks {
+    QList<HANDLE> handles;
+public:
+    ~VolumeLocks() {
+        for (HANDLE h : handles)
+            CloseHandle(h);
+    }
+    bool acquire(const Disk &disk) {
+        for (const auto &mount : disk.volumes) {
+            QString path = "\\\\.\\" + mount.left(2);
+            HANDLE h = CreateFileW(path.toStdWString().c_str(), GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+            if (h == INVALID_HANDLE_VALUE)
+                return false;
+            handles << h;
+            DWORD returned = 0;
+            for (DWORD code : {FSCTL_LOCK_VOLUME, FSCTL_DISMOUNT_VOLUME})
+                if (!DeviceIoControl(h, code, nullptr, 0, nullptr, 0, &returned, nullptr))
+                    return false;
+        }
+        return true;
+    }
+};
+#endif
+
+static bool openDevice(QFile &file, const Disk &disk, bool writable) {
+    const auto mode = (writable ? QIODevice::ReadWrite : QIODevice::ReadOnly)
+        | QIODevice::Unbuffered | QIODevice::ExistingOnly;
+#ifdef Q_OS_WIN
+    HANDLE handle = CreateFileW(nativePath(disk).toStdWString().c_str(),
+        writable ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr, OPEN_EXISTING, FILE_FLAG_WRITE_THROUGH, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return false;
+    int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_BINARY | (writable ? _O_RDWR : _O_RDONLY));
+    if (fd < 0) {
+        CloseHandle(handle);
+        return false;
+    }
+    if (file.open(fd, mode, QFileDevice::AutoCloseHandle))
+        return true;
+    _close(fd);
+    return false;
+#else
+    file.setFileName(nativePath(disk));
+    return file.open(mode);
+#endif
+}
+
+static QString perform(Job job) {
+    QString error;
+    auto inventory = externalDisks(error);
+    if (!error.isEmpty())
+        return error;
+    error = validate(job, inventory);
+    if (!error.isEmpty())
+        return error;
+    for (const auto &disk : inventory) {
+        if (disk.id == job.disk.id)
+            job.disk = disk;
+        if (disk.id == job.source.id)
+            job.source = disk;
+    }
+    if (job.action == "format")
+        return formatExternal(job.disk, job.format);
+    if (job.action == "efi")
+        return mountEfi(job.disk);
+
+    const bool backup = job.action == "backup" || job.action == "rescue";
+    QFile input, output, log;
+    if (job.action == "write") {
+        input.setFileName(job.file);
+        if (!input.open(QIODevice::ReadOnly))
+            return input.errorString();
+    }
+    QList<Disk> involved{job.disk};
+    if (job.action == "clone")
+        involved << job.source;
+#ifdef Q_OS_WIN
+    VolumeLocks locks;
+#endif
+    for (const auto &disk : involved) {
+#ifdef Q_OS_WIN
+        if (!locks.acquire(disk))
+            return "Não foi possível bloquear os volumes. Feche arquivos e janelas da unidade.";
+#elif defined(Q_OS_MACOS)
+        error = prepareDisk(disk);
+        if (!error.isEmpty())
+            return error;
+#else
+        return "Requer Windows ou macOS.";
+#endif
+    }
+    inventory = externalDisks(error);
+    if (!error.isEmpty() || !matches(job.disk, inventory)
+        || (job.action == "clone" && !matches(job.source, inventory)))
+        return "Disco desconectado ou alterado.";
+    if (job.action != "write" && !openDevice(input, backup ? job.disk : job.source, false))
+        return "Não foi possível abrir a origem para leitura.";
+    const qint64 bytes = backup ? job.disk.size : job.action == "clone" ? job.source.size : input.size();
+    if (bytes <= 0 || bytes > job.disk.size)
+        return "Tamanho incompatível.";
+    if (backup) {
+        output.setFileName(job.file + ".partial");
+        if (!output.open(QIODevice::ReadWrite | QIODevice::NewOnly))
+            return output.errorString();
+        if (job.action == "rescue") {
+            log.setFileName(job.file + ".csv");
+            if (!log.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                output.remove();
+                return log.errorString();
+            }
+        }
+    } else if (!openDevice(output, job.disk, true)) {
+        return "Não foi possível abrir o destino para gravação.";
+    }
+    error = copyVerified(input, output, bytes, log.isOpen() ? &log : nullptr);
+    if (backup && (error.isEmpty() || error.startsWith("Recuperação parcial"))) {
+        output.close();
+        if (!output.rename(job.file))
+            return "A imagem verificada ficou em " + output.fileName();
+    }
+    return error;
+}
+
+static QJsonObject describe(const Disk &disk) {
+    return {{"id", disk.id}, {"name", disk.name}, {"size", disk.size}, {"uid", disk.uniqueId}};
+}
+
+int helper(const QString &encoded) {
+    const auto request = QJsonDocument::fromJson(QByteArray::fromBase64(encoded.toLatin1())).object();
+    auto decode = [](QJsonObject obj) {
+        return Disk{obj["id"].toString(), obj["name"].toString(), obj["size"].toInteger(),
+                    {}, obj["uid"].toString()};
+    };
+    Job job{request["action"].toString(), decode(request["disk"].toObject()),
+            decode(request["source"].toObject()), request["file"].toString(), request["format"].toString()};
+    const auto error = perform(job);
+    if (!error.isEmpty()) {
+#ifdef Q_OS_WIN
+        MessageBoxW(nullptr, error.toStdWString().c_str(), L"GCP-USB-TOOLS", MB_OK | MB_ICONWARNING);
+#else
+        fprintf(stderr, "%s\n", qUtf8Printable(error));
+#endif
+        return 1;
+    }
+    return 0;
+}
+
+QString runAuthorized(const Job &job) {
+    const QJsonObject request{{"action", job.action}, {"disk", describe(job.disk)},
+        {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}};
+    const QString data = QString::fromLatin1(QJsonDocument(request).toJson(QJsonDocument::Compact).toBase64());
+    const auto exe = QCoreApplication::applicationFilePath();
+#ifdef Q_OS_WIN
+    const auto path = QDir::toNativeSeparators(exe).toStdWString();
+    const auto args = ("--disk-job " + data).toStdWString();
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.lpVerb = L"runas";
+    info.lpFile = path.c_str();
+    info.lpParameters = args.c_str();
+    info.nShow = SW_NORMAL;
+    if (!ShellExecuteExW(&info))
+        return "Autorização cancelada ou indisponível.";
+    WaitForSingleObject(info.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(info.hProcess, &code);
+    CloseHandle(info.hProcess);
+    return code == 0 ? QString() : QStringLiteral("Operação incompleta. Confira o aviso do sistema.");
+#elif defined(Q_OS_MACOS)
+    return runLong("/usr/bin/osascript", {"-e", "on run args", "-e",
+        "do shell script (quoted form of (item 1 of args) & \" --disk-job \" & quoted form of (item 2 of args)) with administrator privileges",
+        "-e", "end run", exe, data}).error;
+#else
+    return "Requer Windows ou macOS.";
+#endif
+}
+}

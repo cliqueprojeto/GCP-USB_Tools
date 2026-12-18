@@ -71,20 +71,67 @@ QString performUpdate(const QString &tarUrl, const QString &shaUrl, qint64 tarSi
     QTemporaryDir tmp;
     if (!tmp.isValid())
         return QObject::tr("Could not prepare a place for the download.");
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    if (!tarUrl.startsWith("https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/")
+        || !QRegularExpression("^sha256:[0-9a-f]{64}$").match(shaUrl).hasMatch())
+        return QObject::tr("Não foi possível autenticar o pacote da atualização.");
+#ifdef Q_OS_WIN
+    const auto package = tmp.filePath("setup.exe");
+#else
+    const auto package = tmp.filePath("update.dmg");
+#endif
+    if (!downloadFile(tarUrl, package, tarSize, progress)
+        || QFileInfo(package).size() != tarSize || sha256Of(package) != shaUrl.mid(7))
+        return QObject::tr("Falha ao baixar ou verificar a atualização.");
+#ifdef Q_OS_WIN
+    if (!QProcess::startDetached(package, {"/SILENT", "/NORESTART", "/GCPUPDATE=1"}))
+        return QObject::tr("Não foi possível abrir o instalador.");
+    tmp.setAutoRemove(false);
+#else
+    QDir appDir(QCoreApplication::applicationDirPath());
+    if (!appDir.cdUp() || !appDir.cdUp() || !appDir.dirName().endsWith(".app"))
+        return QObject::tr("Instale o aplicativo em Aplicativos para atualizar.");
+    const auto target = appDir.absolutePath();
+    appDir.cdUp();
+    QTemporaryDir stage(appDir.filePath(".gcp-update-XXXXXX"));
+    if (!stage.isValid())
+        return QObject::tr("Sem permissão para atualizar nesta pasta.");
+    const auto mount = tmp.filePath("mounted");
+    if (QProcess::execute("/usr/bin/hdiutil", {"attach", "-readonly", "-nobrowse", "-mountpoint", mount, package}) != 0)
+        return QObject::tr("Não foi possível montar a atualização.");
+    const auto next = stage.filePath("new.app");
+    const auto old = stage.filePath("previous.app");
+    const int copied = QProcess::execute("/usr/bin/ditto", {mount + "/GCP-USB-TOOLS.app", next});
+    QProcess::execute("/usr/bin/hdiutil", {"detach", mount});
+    if (copied != 0 || !QFileInfo(next + "/Contents/MacOS/gcp-usb-tools").isExecutable()
+        || QProcess::execute("/usr/bin/codesign", {"--verify", "--deep", "--strict", next}) != 0)
+        return QObject::tr("Falha ao validar o aplicativo baixado.");
+    if (!QDir().rename(target, old))
+        return QObject::tr("Não foi possível substituir o aplicativo.");
+    if (!QDir().rename(next, target)) {
+        if (!QDir().rename(old, target)) {
+            stage.setAutoRemove(false);
+            return QObject::tr("Restaure o aplicativo anterior em %1").arg(old);
+        }
+        return QObject::tr("A versão anterior foi restaurada.");
+    }
+#endif
+    return {};
+#else
     const QString tarPath = tmp.filePath("update.tar.gz");
     const QString shaPath = tmp.filePath("update.sha256");
 
     if (!downloadFile(tarUrl, tarPath, tarSize, progress))
         return QObject::tr("The download did not finish. Check the connection and try again.");
 
-    // Verify against the published checksum when there is one; a mismatch means
-    // a corrupted or tampered file, so never install it.
-    if (!shaUrl.isEmpty() && downloadFile(shaUrl, shaPath, 0, nullptr)) {
+    if (shaUrl.isEmpty() || !downloadFile(shaUrl, shaPath, 0, nullptr))
+        return QObject::tr("The update checksum is unavailable.");
+    {
         QString expected;
         if (QFile sha(shaPath); sha.open(QIODevice::ReadOnly))
             expected = QString::fromLatin1(sha.readAll())
                            .section(QRegularExpression("\\s+"), 0, 0).trimmed().toLower();
-        if (!expected.isEmpty() && expected != sha256Of(tarPath))
+        if (expected.isEmpty() || expected != sha256Of(tarPath))
             return QObject::tr("The downloaded file failed its integrity check. Nothing was changed.");
     }
 
@@ -117,6 +164,7 @@ QString performUpdate(const QString &tarUrl, const QString &shaUrl, qint64 tarSi
     if (progress)
         progress(1.0);
     return {};
+#endif
 }
 
 } // namespace
@@ -163,13 +211,34 @@ Updater::Latest Updater::parseLatest(const QByteArray &json) {
         tag = tag.mid(1);
     out.version = tag;
     out.notes = root.value("body").toString();
+#if defined(Q_OS_WIN)
+    const QString wanted = "GCP-USB-TOOLS-Windows-x64-Setup.exe";
+#elif defined(Q_OS_MACOS)
+#if defined(Q_PROCESSOR_ARM_64)
+    const QString wanted = "GCP-USB-TOOLS-macOS-arm64.dmg";
+#else
+    const QString wanted = "GCP-USB-TOOLS-macOS-x86_64.dmg";
+#endif
+#else
+    QString wanted;
+    for (const auto &value : root.value("assets").toArray()) {
+        const auto name = value.toObject().value("name").toString();
+        if (name.endsWith(".tar.gz") && (wanted.isEmpty() || name.endsWith("-linux-x86_64.tar.gz")))
+            wanted = name;
+    }
+#endif
     for (const QJsonValue &value : root.value("assets").toArray()) {
         const QJsonObject asset = value.toObject();
         const QString name = asset.value("name").toString();
         const QString url = asset.value("browser_download_url").toString();
-        if (name.endsWith(".sha256"))
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+        if (name == wanted + ".sha256")
             out.shaUrl = url;
-        else if (name.endsWith(".tar.gz")) {
+#endif
+        if (!wanted.isEmpty() && name == wanted) {
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+            out.shaUrl = asset.value("digest").toString();
+#endif
             out.tarUrl = url;
             out.tarSize = asset.value("size").toVariant().toLongLong();
         }
@@ -235,10 +304,14 @@ void Updater::downloadAndApply() {
 }
 
 void Updater::restart() {
+#ifdef Q_OS_MACOS
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
+#elif !defined(Q_OS_WIN)
     const QString installed = QDir::homePath() + "/.local/opt/gcp-usb-tools/gcp-usb-tools";
     const QString exe = QFileInfo::exists(installed) ? installed
                                                      : QCoreApplication::applicationFilePath();
     QProcess::startDetached(exe, {});
+#endif
     QCoreApplication::quit();
 }
 

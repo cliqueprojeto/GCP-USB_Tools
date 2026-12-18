@@ -1,4 +1,8 @@
-#include "storage.h"
+#include "operations.h"
+#ifdef Q_OS_MACOS
+#include <IOKit/IOKitLib.h>
+#include <IOKit/IOBSD.h>
+#endif
 #include "plist.h"
 
 #include <QFileInfo>
@@ -69,6 +73,17 @@ QList<Disk> externalDisks(QString &error, const Command &run) {
             || !info.value("Whole").toBool() || info.value("VirtualOrPhysical") != "Physical")
             continue;
         Disk disk{id, info.value("MediaName").toString(), info.value("TotalSize").toLongLong(), {}};
+#ifdef Q_OS_MACOS
+        // The registry entry changes when a device is unplugged and its BSD name reused.
+        auto media = IOServiceGetMatchingService(kIOMainPortDefault,
+            IOBSDNameMatching(kIOMainPortDefault, 0, id.toUtf8().constData()));
+        if (media) {
+            uint64_t identity = 0;
+            if (IORegistryEntryGetRegistryEntryID(media, &identity) == KERN_SUCCESS)
+                disk.uniqueId = QString::number(identity);
+            IOObjectRelease(media);
+        }
+#endif
         if (disk.size <= 0)
             continue;
         for (const auto &part : record.value("Partitions").toList()) {
@@ -124,5 +139,40 @@ QString unmountImage(const QString &path, const Command &run) {
         }
     }
     return "A imagem não está montada.";
+}
+QString nativePath(const Disk &disk) {
+    return "/dev/" + disk.id;
+}
+
+QString prepareDisk(const Disk &disk) {
+    return runLong(diskutil, {"unmountDisk", disk.id}).error;
+}
+
+QString formatExternal(const Disk &disk, const QString &format) {
+    const auto type = format == "FAT32" ? "MS-DOS FAT32" : "ExFAT";
+    return runLong(diskutil, {"eraseDisk", type, "GCPUSB", "GPT", disk.id}).error;
+}
+
+QString mountEfi(const Disk &disk) {
+    QString error;
+    const auto data = dictionary(execute(diskutil, {"list", "-plist", disk.id}), error);
+    if (!error.isEmpty())
+        return error;
+    for (const auto &item : data.value("AllDisksAndPartitions").toList()) {
+        for (const auto &value : item.toMap().value("Partitions").toList()) {
+            const auto part = value.toMap();
+            const auto id = part.value("DeviceIdentifier").toString();
+            if (part.value("Content") == "EFI" && parentDisk(id) == disk.id && id != disk.id)
+                return runLong(diskutil, {"mount", id}).error;
+        }
+    }
+    return "O disco selecionado não contém uma partição EFI.";
+}
+
+QString hardwareReport() {
+    const auto result = execute("/usr/sbin/system_profiler",
+        {"SPHardwareDataType", "SPDisplaysDataType", "SPStorageDataType",
+         "SPUSBDataType", "SPAudioDataType", "-detailLevel", "mini"});
+    return result.error.isEmpty() ? QString::fromUtf8(result.output) : result.error;
 }
 }

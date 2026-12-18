@@ -2,7 +2,7 @@
 AppId=br.com.gestaoculturalpro.gcp-usb-tools
 AppName=GCP-USB-TOOLS
 AppPublisher=Bruno Albertini | Gestão Cultural Pro
-AppVersion=1.0.1
+AppVersion=1.1.0
 DefaultDirName={localappdata}\Programs\GCP-USB-TOOLS
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -21,3 +21,9 @@ Source: "..\build\stage\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversio
 Name: "{userprograms}\GCP-USB-TOOLS"; Filename: "{app}\gcp-usb-tools.exe"
 [Run]
 Filename: "{app}\gcp-usb-tools.exe"; Description: "Abrir GCP-USB-TOOLS"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\gcp-usb-tools.exe"; Flags: nowait skipifnotsilent; Check: IsUpdate
+[Code]
+function IsUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:GCPUPDATE|0}') = '1';
+end;

@@ -17,7 +17,13 @@ jobs:
           arch: win64_msvc2022_64
           cache: true
       - run: cmake -S . -B build -A x64
-      - run: cmake --build build --config Release --parallel 3
+      - name: Build
+        run: |
+          cmake --build build --config Release --parallel 3 2>&1 | Tee-Object build.log
+          if ($LASTEXITCODE) {
+            Select-String -Path build.log -Pattern 'error ' | Select-Object -First 7 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            exit 1
+          }
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - name: Package the application
         run: |

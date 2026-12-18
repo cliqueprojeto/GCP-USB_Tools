@@ -1,0 +1,82 @@
+#include "operations.h"
+#include "opencore.h"
+#include "plist.h"
+#include "updater.h"
+#include <QtTest>
+using namespace DesktopStorage;
+
+class OperationsTests : public QObject {
+    Q_OBJECT
+private slots:
+    void platformUpdate() {
+        const auto release = Updater::parseLatest(R"({"tag_name":"v2.0.0","assets":[
+          {"name":"GCP-USB-TOOLS-Windows-x64-Setup.exe","browser_download_url":"win"},
+          {"name":"GCP-USB-TOOLS-macOS-arm64.dmg","browser_download_url":"arm"},
+          {"name":"GCP-USB-TOOLS-macOS-x86_64.dmg","browser_download_url":"intel"},
+          {"name":"gcp-usb-tools-2.0.0-linux-x86_64.tar.gz","browser_download_url":"linux"},
+          {"name":"gcp-usb-tools-2.0.0-linux-x86_64.tar.gz.sha256","browser_download_url":"sum"},
+          {"name":"GCP-USB-TOOLS-macOS-x86_64.dmg.sha256","browser_download_url":"wrong"}]})");
+#ifdef Q_OS_WIN
+        QCOMPARE(release.tarUrl, "win");
+#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_ARM_64)
+        QCOMPARE(release.tarUrl, "arm");
+#elif defined(Q_OS_MACOS)
+        QCOMPARE(release.tarUrl, "intel");
+#else
+        QCOMPARE(release.tarUrl, "linux");
+        QCOMPARE(release.shaUrl, "sum");
+#endif
+    }
+    void identity() {
+        Disk disk{"disk5", "USB", 8192, {}, "first"};
+        Disk other{"disk6", "USB", 16384, {}, "second"};
+        Job job{"clone", other, disk, {}, {}};
+        QVERIFY(validate(job, {disk, other}).isEmpty());
+        std::swap(job.disk, job.source);
+        QVERIFY(!validate(job, {disk, other}).isEmpty());
+        job.source = disk;
+        QVERIFY(!validate(job, {disk, other}).isEmpty());
+        job.action = "format";
+        job.format = "exFAT";
+        QVERIFY(validate(job, {disk, other}).isEmpty());
+        disk.uniqueId = "replacement";
+        QVERIFY(!validate(job, {disk, other}).isEmpty());
+    }
+    void copyAndVerify() {
+        QTemporaryFile input, output;
+        QVERIFY(input.open() && output.open());
+        const QByteArray data(1024 * 1024 + 512, 'a');
+        QCOMPARE(input.write(data), data.size());
+        QVERIFY(input.seek(0));
+        QVERIFY(copyVerified(input, output, data.size()).isEmpty());
+        QVERIFY(output.seek(0));
+        QCOMPARE(output.readAll(), data);
+        QVERIFY(!copyVerified(input, output, 512).isEmpty());
+    }
+    void recovery() {
+        QBuffer input, output, log;
+        input.setData(QByteArray(4096, 'b'));
+        QVERIFY(input.open(QIODevice::ReadOnly));
+        QVERIFY(output.open(QIODevice::ReadWrite));
+        QVERIFY(log.open(QIODevice::WriteOnly));
+        QVERIFY(copyVerified(input, output, 8192, &log).contains("parcial"));
+        QCOMPARE(output.data(), input.data() + QByteArray(4096, '\0'));
+        QCOMPARE(log.data(), QByteArray("4096,4096\n"));
+    }
+    void efi() {
+        QTemporaryDir temp;
+        const auto root = temp.filePath("EFI");
+        QVERIFY(QDir().mkpath(root + "/OC"));
+        QFile config(root + "/OC/config.plist");
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        config.write(Plist::serialize(QVariantMap{{"Kernel", QVariantMap{}}}));
+        config.close();
+        QString error;
+        QVERIFY(OpenCore::setBootArgs(root, "-v", &error));
+        QCOMPARE(OpenCore::bootArgs(root), "-v");
+        QVERIFY(OpenCore::restoreBackup(root, OpenCore::backups(root).first(), &error));
+        QVERIFY(OpenCore::bootArgs(root).isEmpty());
+    }
+};
+QTEST_GUILESS_MAIN(OperationsTests)
+#include "operations_tests.moc"

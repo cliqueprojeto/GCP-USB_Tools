@@ -9,7 +9,7 @@ namespace DesktopStorage {
 struct Disk {
     QString id;
     QString name;
-    qint64 size;
+    qint64 size = 0;
     QStringList volumes;
     QString uniqueId = {};
 };

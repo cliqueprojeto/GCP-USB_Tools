@@ -1,4 +1,12 @@
-#include "storage.h"
+#include "operations.h"
+#include "efi.h"
+#include "updater.h"
+#include <QTimer>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QDialog>
+#include <QCloseEvent>
 #include "imageinfo.h"
 
 #include <QApplication>
@@ -32,10 +40,24 @@ static const QString imageFilter = "Imagens (*.iso *.img *.raw *.dmg *.dd *.bin)
 #endif
 
 int main(int argc, char **argv) {
+    if (argc == 3 && QByteArray(argv[1]) == "--disk-job") {
+        QCoreApplication helperApp(argc, argv);
+        return helper(helperApp.arguments().at(2));
+    }
     QApplication app(argc, argv);
     app.setApplicationName("GCP-USB-TOOLS");
+    app.setApplicationVersion("1.1.0");
     app.setOrganizationName("Gestão Cultural Pro");
-    QWidget window;
+    class Window : public QWidget {
+    public:
+        bool working = false;
+        void closeEvent(QCloseEvent *event) override {
+            if (working) {
+                event->ignore();
+                QMessageBox::information(this, "GCP-USB-TOOLS", "Aguarde a operação terminar.");
+            }
+        }
+    } window;
     window.setWindowTitle("GCP-USB-TOOLS");
     window.resize(680, 480);
     auto *layout = new QVBoxLayout(&window);
@@ -54,6 +76,21 @@ int main(int argc, char **argv) {
     actions->addWidget(open);
     actions->addWidget(remove);
 
+    auto *diskButtons = new QHBoxLayout;
+    deviceLayout->addLayout(diskButtons);
+    auto *tools = new QGroupBox("Ferramentas");
+    layout->addWidget(tools);
+    auto *toolsLayout = new QHBoxLayout(tools);
+    auto *efi = new QPushButton("OpenCore e kexts…");
+    auto *hardware = new QPushButton("Diagnóstico de hardware");
+    toolsLayout->addWidget(efi);
+    toolsLayout->addWidget(hardware);
+    auto *check = new QPushButton("Verificar atualizações");
+    toolsLayout->addWidget(check);
+    auto *download = new QPushButton;
+    download->hide();
+    layout->addWidget(download);
+    Updater updater(app.applicationVersion());
     auto *images = new QGroupBox("Imagens de disco");
     layout->addWidget(images);
     auto *imageLayout = new QVBoxLayout(images);
@@ -87,6 +124,8 @@ int main(int argc, char **argv) {
     QFutureWatcher<Response> watcher;
     auto updateButtons = [&] {
         const int row = list->currentRow();
+        for (int i = 0; i < diskButtons->count(); ++i)
+            diskButtons->itemAt(i)->widget()->setEnabled(row >= 0);
         remove->setEnabled(row >= 0);
         open->setEnabled(row >= 0 && !disks.at(row).volumes.isEmpty());
         hash->setEnabled(!path.isEmpty());
@@ -101,6 +140,9 @@ int main(int argc, char **argv) {
     QObject::connect(list, &QListWidget::currentRowChanged, &window, updateButtons);
     bool reloadDisks = false;
     auto start = [&](QString message, std::function<Response()> task, bool reload = false) {
+        window.working = !message.startsWith("Buscando discos");
+        tools->setEnabled(false);
+        download->setEnabled(false);
         devices->setEnabled(false);
         images->setEnabled(false);
         copy->hide();
@@ -117,10 +159,25 @@ int main(int argc, char **argv) {
                 list->addItem(QString("%1   ·   %2   ·   %3").arg(disk.name,
                     QLocale().formattedDataSize(disk.size, 1, QLocale::DataSizeSIFormat), disk.id));
         }
+        window.working = false;
+        tools->setEnabled(true);
+        download->setEnabled(true);
         devices->setEnabled(true);
         images->setEnabled(true);
         updateButtons();
-        status->setText(result.message);
+        if (result.message.length() > 480) {
+            QDialog report(&window);
+            report.setWindowTitle("Relatório");
+            report.resize(760, 540);
+            auto *box = new QVBoxLayout(&report);
+            auto *text = new QPlainTextEdit(result.message);
+            text->setReadOnly(true);
+            box->addWidget(text);
+            report.exec();
+            status->clear();
+        } else {
+            status->setText(result.message);
+        }
         copy->setVisible(!result.hash.isEmpty());
         if (!result.folder.isEmpty() && !QDesktopServices::openUrl(QUrl::fromLocalFile(result.folder)))
             status->setText("Abra o volume em " + result.folder);
@@ -196,6 +253,124 @@ int main(int argc, char **argv) {
             return result;
         });
     });
+    QObject::connect(efi, &QPushButton::clicked, &window, [&] { manageEfi(&window); });
+    QObject::connect(hardware, &QPushButton::clicked, &window, [&] {
+        start("Consultando hardware…", [] {
+            Response result;
+            result.message = hardwareReport();
+            return result;
+        });
+    });
+    auto addOperation = [&](QString title, QString action) {
+        auto *button = new QPushButton(title);
+        diskButtons->addWidget(button);
+        QObject::connect(button, &QPushButton::clicked, &window, [&, title, action] {
+            if (list->currentRow() < 0)
+                return;
+            Job job{};
+            job.disk = disks.at(list->currentRow());
+            job.action = action;
+            QString origin;
+            if (action == "write") {
+                job.file = path;
+                if (job.file.isEmpty())
+                    job.file = QFileDialog::getOpenFileName(&window, title, {}, "Imagens (*.img *.iso *.raw *.bin *.dd)");
+                if (job.file.isEmpty())
+                    return;
+                origin = job.file;
+            } else if (action == "clone") {
+                QStringList options;
+                QList<Disk> sources;
+                for (const auto &disk : disks) {
+                    if (disk.id != job.disk.id) {
+                        options << disk.name + " · " + disk.id + " · " + QLocale().formattedDataSize(disk.size);
+                        sources << disk;
+                    }
+                }
+                if (options.isEmpty()) {
+                    status->setText("Conecte também o disco de origem.");
+                    return;
+                }
+                origin = QInputDialog::getItem(&window, title, "Origem da cópia", options, 0, false);
+                if (origin.isEmpty())
+                    return;
+                job.source = sources.at(options.indexOf(origin));
+            } else if (action == "format") {
+                job.format = QInputDialog::getItem(&window, title, "Sistema de arquivos (GPT)",
+                                                   {"exFAT", "FAT32"}, 0, false);
+                if (job.format.isEmpty())
+                    return;
+                origin = job.format;
+            } else if (action == "backup" || action == "rescue") {
+                job.file = QFileDialog::getSaveFileName(&window, "Salvar em outro disco",
+                                                         "GCP-" + job.disk.id + ".img", "Imagem (*.img)");
+                if (job.file.isEmpty())
+                    return;
+            }
+            const auto error = validate(job, disks);
+            if (!error.isEmpty()) {
+                status->setText(error);
+                return;
+            }
+            if (!origin.isEmpty()) {
+                const QString question = QString("%1\nApagar o destino %2 · %3 · %4?\nDigite %3 para confirmar.")
+                    .arg(origin, job.disk.name, job.disk.id, QLocale().formattedDataSize(job.disk.size));
+                if (QInputDialog::getText(&window, title, question) != job.disk.id)
+                    return;
+            }
+            start(title + " em andamento. Mantenha os discos conectados.", [job] {
+                Response result;
+                result.message = runAuthorized(job);
+                if (result.message.isEmpty())
+                    result.message = job.action == "efi" ? "EFI montada. Abra a pasta em OpenCore e kexts."
+                        : job.action == "format" ? "Formatação concluída." : "Cópia verificada por SHA-256.";
+                QString error;
+                result.disks = externalDisks(error);
+                if (!error.isEmpty())
+                    result.message += "\n" + error;
+                return result;
+            }, true);
+        });
+    };
+    addOperation("Gravar imagem", "write");
+    addOperation("Formatar", "format");
+    addOperation("Clonar para cá", "clone");
+    addOperation("Backup", "backup");
+    addOperation("Recuperar imagem", "rescue");
+    addOperation("Montar EFI", "efi");
+    updateButtons();
+    QObject::connect(check, &QPushButton::clicked, &updater, &Updater::check);
+    QObject::connect(download, &QPushButton::clicked, &updater, &Updater::downloadAndApply);
+    QObject::connect(&updater, &Updater::changed, &window, [&] {
+        check->setEnabled(updater.state() != Updater::Checking);
+        download->setVisible(updater.state() == Updater::Available || updater.state() == Updater::Downloading);
+        if (updater.state() == Updater::Available)
+            download->setText("Atualizar para " + updater.latestVersion() + " e reiniciar");
+        if (updater.state() == Updater::Downloading) {
+            window.working = true;
+            download->setEnabled(false);
+            tools->setEnabled(false);
+            devices->setEnabled(false);
+            images->setEnabled(false);
+            download->setText(QString("Baixando e verificando… %1%").arg(int(100 * updater.progress())));
+        } else if (updater.state() == Updater::Ready) {
+            updater.restart();
+        } else if (updater.state() == Updater::Failed) {
+            if (!tools->isEnabled() && !watcher.isRunning()) {
+                window.working = false;
+                tools->setEnabled(true);
+                devices->setEnabled(true);
+                images->setEnabled(true);
+                download->setEnabled(true);
+                status->setText(updater.error());
+            } else if (updater.manual()) {
+                status->setText(updater.error());
+            }
+        } else if (updater.manual() && updater.state() == Updater::UpToDate) {
+            status->setText("Você já usa a versão mais recente.");
+        }
+    });
+    QTimer::singleShot(2500, &updater, &Updater::checkOnStartup);
     window.show();
     refresh->click();
     return app.exec();
