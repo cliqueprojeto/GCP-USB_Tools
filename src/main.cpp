@@ -23,6 +23,7 @@
 #include "hackmatch.h"
 #include "helper.h"
 #include "hwscan.h"
+#include "macosdownload.h"
 #include "portalfilepicker.h"
 #include "theme.h"
 #include "translator.h"
@@ -42,6 +43,21 @@ int main(int argc, char *argv[]) {
                   "  --extract     extract everything in the image to a folder\n"
                   "  --hash        calculate the image's SHA-256\n"
                   "  --build-efi DIR  scan this computer and build an OpenCore EFI into DIR");
+        return 0;
+    }
+    // Lists the macOS installers Apple offers, newest first.
+    if (argc > 1 && std::strcmp(argv[1], "--macos-list") == 0) {
+        QCoreApplication app(argc, argv);
+        std::atomic_bool cancelled{false};
+        const QList<MacosDownload::Release> list = MacosDownload::catalog(cancelled);
+        if (list.isEmpty()) {
+            std::fputs("gcp-usb-tools: could not read Apple's catalog\n", stderr);
+            return 1;
+        }
+        for (const MacosDownload::Release &r : list)
+            std::fprintf(stdout, "%-10s  %-20s %-8s %-9s %5.1f GB  %s\n",
+                         qUtf8Printable(r.product), qUtf8Printable(r.name), qUtf8Printable(r.version),
+                         qUtf8Printable(r.build), r.size / 1e9, qUtf8Printable(r.date));
         return 0;
     }
     // Scans this machine, then downloads and assembles an OpenCore EFI for it.
@@ -150,6 +166,8 @@ int main(int argc, char *argv[]) {
             backend.scanHardware();
         if (const QString locked = qEnvironmentVariable("OMARCHY_LOOK_PASSWORD"); !locked.isEmpty())
             backend.setPasswordFile(locked);
+        if (qEnvironmentVariableIsSet("OMARCHY_LOOK_MACOS"))
+            backend.injectSampleMacos();
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());

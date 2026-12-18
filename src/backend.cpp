@@ -1,6 +1,7 @@
 #include "backend.h"
 
 #include "efibuild.h"
+#include "macosdownload.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -264,6 +265,76 @@ void Backend::picked(const QString &purpose, const QUrl &url) {
         buildEfi(path);
     else if (purpose == "unlock")
         unlockFile(path);
+    else if (purpose == "macdownload")
+        downloadMacos(m_pendingMacProduct, path);
+}
+
+void Backend::listMacos() {
+    if (m_macosListing)
+        return;
+    m_macosListing = true;
+    emit macosReleasesChanged();
+    auto *thread = QThread::create([this, locker = std::make_shared<QEventLoopLocker>()] {
+        static std::atomic_bool never{false};
+        const QList<MacosDownload::Release> list = MacosDownload::catalog(never);
+        QMetaObject::invokeMethod(this, [this, list] {
+            m_macosCache = list;
+            m_macosReleases.clear();
+            for (const MacosDownload::Release &r : list)
+                m_macosReleases << QVariantMap{{"product", r.product}, {"name", r.name},
+                                               {"version", r.version}, {"build", r.build},
+                                               {"size", r.size}, {"sizeText", formatSize(r.size)},
+                                               {"date", r.date}};
+            m_macosListing = false;
+            emit macosReleasesChanged();
+        }, Qt::QueuedConnection);
+    });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+}
+
+void Backend::chooseMacosTarget(const QString &product) {
+    if (!m_picker || busy())
+        return;
+    m_pendingMacProduct = product;
+    FilePicker::Request request;
+    request.purpose = "macdownload";
+    request.directory = true;
+    request.title = tr("Choose where to save the macOS installer");
+    request.startFolder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    m_picker->pick(request);
+}
+
+void Backend::downloadMacos(const QString &product, const QString &dir) {
+    MacosDownload::Release release;
+    for (const MacosDownload::Release &r : m_macosCache)
+        if (r.product == product)
+            release = r;
+    if (release.url.isEmpty() || busy())
+        return;
+    auto result = std::make_shared<MacosDownload::Outcome>();
+    runLocal("macdownload", "macdownload",
+             [release, dir, result](const std::atomic_bool &cancelled, auto progress) -> QString {
+                 *result = MacosDownload::download(release, dir, cancelled, progress);
+                 if (!result->ok)
+                     return result->error.isEmpty() ? QStringLiteral("cancelled") : result->error;
+                 return {};
+             },
+             [this, result] {
+                 if (result->ok) {
+                     m_detail = tr("The macOS installer was saved.");
+                     openFolder(QFileInfo(result->path).absolutePath());
+                 }
+             });
+}
+
+void Backend::injectSampleMacos() {
+    m_macosReleases = {
+        QVariantMap{{"product","142-74223"},{"name","macOS Tahoe"},{"version","26.7.4"},{"build","25G429"},{"size",qint64(18400000000LL)},{"sizeText",formatSize(18400000000LL)},{"date","2026-12-14"}},
+        QVariantMap{{"product","142-73801"},{"name","macOS Sequoia"},{"version","15.8.4"},{"build","24H326"},{"size",qint64(15700000000LL)},{"sizeText",formatSize(15700000000LL)},{"date","2026-12-14"}},
+        QVariantMap{{"product","140-88558"},{"name","macOS Sonoma"},{"version","14.8.9"},{"build","23J631"},{"size",qint64(13700000000LL)},{"sizeText",formatSize(13700000000LL)},{"date","2026-08-24"}},
+        QVariantMap{{"product","093-22004"},{"name","macOS Ventura"},{"version","13.7.8"},{"build","22H730"},{"size",qint64(12200000000LL)},{"sizeText",formatSize(12200000000LL)},{"date","2025-08-27"}}};
+    emit macosReleasesChanged();
 }
 
 void Backend::chooseEfiTarget() {
@@ -656,6 +727,8 @@ QString Backend::status() const {
         return tr("Trying the dictionary…");
     if (m_stage == "unlock-file")
         return tr("Removing the protection…");
+    if (m_stage == "macdownload")
+        return tr("Downloading macOS from Apple…");
     if (m_stage == "install")
         return tr("Installing the tools…");
     if (m_stage == "answers")

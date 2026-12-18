@@ -14,6 +14,7 @@
 #include <QVariantMap>
 
 #include "filepicker.h"
+#include "macosdownload.h"
 #include "passwordtools.h"
 #include "hwscan.h"
 #include "hackmatch.h"
@@ -135,6 +136,16 @@ public:
     Q_INVOKABLE void chooseEfiTarget();
     Q_INVOKABLE void buildEfi(const QString &dir);
 
+    // Downloading a full macOS installer from Apple's catalog.
+    Q_PROPERTY(QVariantList macosReleases READ macosReleases NOTIFY macosReleasesChanged)
+    Q_PROPERTY(bool macosListing READ macosListing NOTIFY macosReleasesChanged)
+    QVariantList macosReleases() const { return m_macosReleases; }
+    bool macosListing() const { return m_macosListing; }
+    Q_INVOKABLE void listMacos();
+    Q_INVOKABLE void chooseMacosTarget(const QString &product);
+    void downloadMacos(const QString &product, const QString &dir);
+    void injectSampleMacos();  // look harness only
+
     // Password recovery for the user's own locked file (see passwordtools.h).
     Q_PROPERTY(QVariantMap passwordFile READ passwordFile NOTIFY passwordChanged)
     Q_PROPERTY(QString recoveredPassword READ recoveredPassword NOTIFY passwordChanged)
@@ -175,6 +186,7 @@ signals:
     void passwordChanged();
     void hackReportChanged();
     void efiResultChanged();
+    void macosReleasesChanged();
     void windowsOptionsChanged();
     void hashChanged();
     void stateChanged();
@@ -221,6 +233,10 @@ private:
     QString m_recoveredPassword;
     QVariantMap m_hackReport;
     QVariantMap m_efiResult;
+    QVariantList m_macosReleases;
+    bool m_macosListing = false;
+    QList<MacosDownload::Release> m_macosCache;
+    QString m_pendingMacProduct;
     bool m_scanning = false;
     void runLocal(const QString &operation, const QString &stage, std::function<QString(const std::atomic_bool &, std::function<void(qint64, qint64)>)> work,
                   std::function<void()> after = {});
