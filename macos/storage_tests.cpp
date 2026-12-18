@@ -25,7 +25,7 @@ private slots:
                 return {};
             } else {
                 map = {{"DeviceIdentifier", args.last()}, {"VirtualOrPhysical", "Physical"},
-                       {"Internal", args.last() == "disk0"}, {"Whole", true}, {"TotalSize", 1000}};
+                       {"Internal", args.last() == "disk0"}, {"WholeDisk", true}, {"TotalSize", 1000}};
             }
             return {Plist::serialize(map), {}};
         };

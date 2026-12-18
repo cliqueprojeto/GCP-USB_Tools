@@ -69,8 +69,10 @@ QList<Disk> externalDisks(QString &error, const Command &run) {
         const auto info = dictionary(run(diskutil, {"info", "-plist", id}), error);
         if (!error.isEmpty())
             return {};
+        const bool whole = info.value("WholeDisk", info.value("Whole")).toBool()
+            || list.value("WholeDisks").toList().contains(id);
         if (info.value("DeviceIdentifier") != id || info.value("Internal", true).toBool()
-            || !info.value("Whole").toBool() || info.value("VirtualOrPhysical") != "Physical")
+            || !whole || info.value("VirtualOrPhysical") != "Physical")
             continue;
         Disk disk{id, info.value("MediaName").toString(), info.value("TotalSize", info.value("Size")).toLongLong(), {}};
 #ifdef Q_OS_MACOS

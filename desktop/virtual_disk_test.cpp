@@ -42,10 +42,13 @@ static QString testDisk() {
                 ram = true;
     }
     const bool virtualImage = type == "Virtual" || bus == "Disk Image";
-    if ((!ram && !virtualImage) || size != disk.size || fields.value("DeviceIdentifier") != device.mid(5)
-        || !fields.value("Whole").toBool())
+    const auto inventory = execute("/usr/sbin/diskutil", {"list", "-plist", device});
+    const auto wholeDisks = Plist::parse(inventory.output).toMap().value("WholeDisks").toList();
+    const bool whole = wholeDisks.contains(device.mid(5))
+        || fields.value("WholeDisk", fields.value("Whole")).toBool();
+    if (!ram || !virtualImage || !whole || size != disk.size || fields.value("DeviceIdentifier") != device.mid(5))
         return QString("RAM disk identity failed. %1 %2 %3 size=%4 whole=%5 id=%6 ram=%7")
-            .arg(type, bus, model).arg(size).arg(fields.value("Whole").toBool())
+            .arg(type, bus, model).arg(size).arg(whole)
             .arg(fields.value("DeviceIdentifier").toString()).arg(ram);
     disk.id = device.mid(5);
 #elif defined(Q_OS_WIN)
