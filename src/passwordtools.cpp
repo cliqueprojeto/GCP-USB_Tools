@@ -6,7 +6,10 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QDirIterator>
+#include <QObject>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 namespace {
 
@@ -216,5 +219,177 @@ PasswordTools::Outcome PasswordTools::recover(const QString &file, const QString
     QFile::remove(dictPath);
     QFile::remove(potPath);
     QDir(workDir).removeRecursively();
+    return outcome;
+}
+
+namespace {
+
+// The modern Office container is a zip of XML; its editing protections are
+// plain tags we can take out. (The macro forms end in m.)
+bool isOoxml(const QString &file) {
+    static const QStringList ok{"xlsx", "xlsm", "xltx", "xltm", "docx", "docm",
+                                "dotx", "dotm", "pptx", "pptm", "potx", "potm"};
+    return ok.contains(QFileInfo(file).suffix().toLower());
+}
+
+QStringList zipEntries(const QString &file) {
+    QProcess p;
+    p.start("unzip", {"-Z1", file});
+    p.waitForFinished(15000);
+    return QString::fromUtf8(p.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+}
+
+QByteArray zipEntry(const QString &file, const QString &entry) {
+    QProcess p;
+    p.start("unzip", {"-p", file, entry});
+    p.waitForFinished(15000);
+    return p.readAllStandardOutput();
+}
+
+} // namespace
+
+PasswordTools::Protection PasswordTools::detectProtection(const QString &file) {
+    Protection protection;
+    if (!isOoxml(file)) {
+        protection.note = QObject::tr("Only modern Office files (.xlsx, .docx, .pptx and their macro forms) are handled here.");
+        return protection;
+    }
+    const QStringList entries = zipEntries(file);
+    bool sheet = false, vba = false, vbaLocked = false;
+    for (const QString &entry : entries) {
+        if (entry.startsWith("xl/worksheets/") && entry.endsWith(".xml")
+            && zipEntry(file, entry).contains("<sheetProtection"))
+            sheet = true;
+        if (entry.endsWith("vbaProject.bin")) {
+            vba = true;
+            if (zipEntry(file, entry).contains("DPB="))
+                vbaLocked = true;
+        }
+    }
+    if (sheet)
+        protection.what << QObject::tr("Excel sheet");
+    const QByteArray workbook = zipEntry(file, "xl/workbook.xml");
+    if (workbook.contains("<workbookProtection") || workbook.contains("<fileSharing"))
+        protection.what << QObject::tr("Excel workbook");
+    const QByteArray settings = zipEntry(file, "word/settings.xml");
+    if (settings.contains("<w:documentProtection") || settings.contains("<w:writeProtection"))
+        protection.what << QObject::tr("Word editing lock");
+    if (zipEntry(file, "ppt/presentation.xml").contains("<p:modifyVerifier"))
+        protection.what << QObject::tr("PowerPoint change lock");
+    if (vbaLocked)
+        protection.what << QObject::tr("VBA project");
+    protection.removable = !protection.what.isEmpty();
+    if (!protection.removable)
+        protection.note = vba ? QObject::tr("No editing protection found (the VBA project is not locked).")
+                              : QObject::tr("No editing protection found. If the file asks for a password to open, use the recovery above instead.");
+    return protection;
+}
+
+bool PasswordTools::canUnlock() {
+    return !QStandardPaths::findExecutable("unzip").isEmpty()
+        && !QStandardPaths::findExecutable("zip").isEmpty();
+}
+
+PasswordTools::Outcome PasswordTools::unlock(const QString &file, const QString &outPath,
+                                             const std::atomic_bool &cancelled, const Progress &progress) {
+    Outcome outcome;
+    if (!isOoxml(file)) {
+        outcome.error = QObject::tr("Only modern Office files (.xlsx, .docx, .pptx and their macro forms) are handled here.");
+        return outcome;
+    }
+    if (!canUnlock()) {
+        outcome.error = QObject::tr("This needs the zip and unzip tools.");
+        return outcome;
+    }
+    QTemporaryDir temp;
+    if (!temp.isValid()) {
+        outcome.error = QObject::tr("Could not create a working folder");
+        return outcome;
+    }
+    const QString dir = temp.path();
+    QProcess unzip;
+    unzip.start("unzip", {"-oq", file, "-d", dir});
+    unzip.waitForFinished(60000);
+    if (unzip.exitCode() != 0) {
+        outcome.error = QObject::tr("Could not open the file");
+        return outcome;
+    }
+    if (cancelled.load())
+        return outcome;
+    if (progress)
+        progress(1, 3);
+
+    // Strip each protection tag. They are self-closed tags, so a non-greedy
+    // match up to the next '>' removes exactly one.
+    static const QList<std::pair<QString, QString>> edits{
+        {"<sheetProtection", ""},   {"<workbookProtection", ""},
+        {"<fileSharing", ""},       {"<w:documentProtection", ""},
+        {"<w:writeProtection", ""}, {"<p:modifyVerifier", ""}};
+    bool changed = false;
+    QDirIterator it(dir, QStringList{"*.xml"}, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        QString text = QString::fromUtf8(f.readAll());
+        f.close();
+        const QString before = text;
+        for (const auto &edit : edits) {
+            const QRegularExpression re(QRegularExpression::escape(edit.first) + "\\b[^>]*/?>");
+            text.remove(re);
+        }
+        if (text != before) {
+            QFile w(path);
+            if (w.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                w.write(text.toUtf8());
+                changed = true;
+            }
+        }
+    }
+
+    // The VBA project password: neutralising the DPB key makes Office drop
+    // the lock on next open. Same length, so the binary stays valid.
+    QDirIterator vit(dir, QStringList{"vbaProject.bin"}, QDir::Files, QDirIterator::Subdirectories);
+    while (vit.hasNext()) {
+        const QString path = vit.next();
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        QByteArray bin = f.readAll();
+        f.close();
+        if (bin.contains("DPB=")) {
+            bin.replace("DPB=", "DPx=");
+            QFile w(path);
+            if (w.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                w.write(bin);
+                changed = true;
+            }
+        }
+    }
+    if (progress)
+        progress(2, 3);
+    if (cancelled.load())
+        return outcome;
+    if (!changed) {
+        outcome.error = QObject::tr("No editing protection was found to remove.");
+        return outcome;
+    }
+
+    // Repack. [Content_Types].xml and every part go back in; a plain zip is a
+    // valid OOXML container.
+    QFile::remove(outPath);
+    QProcess zip;
+    zip.setWorkingDirectory(dir);
+    zip.start("zip", {"-r", "-X", "-q", outPath, "."});
+    zip.waitForFinished(120000);
+    if (zip.exitCode() != 0 || !QFileInfo::exists(outPath)) {
+        outcome.error = QObject::tr("Could not save the unlocked copy");
+        return outcome;
+    }
+    if (progress)
+        progress(3, 3);
+    outcome.ok = true;
+    outcome.found = true;
     return outcome;
 }

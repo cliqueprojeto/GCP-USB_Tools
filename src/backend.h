@@ -144,6 +144,9 @@ public:
     bool passwordToolsReady() const { return PasswordTools::available(); }
     Q_INVOKABLE void choosePasswordFile();
     Q_INVOKABLE void recoverPassword(const QString &hintWords);
+    Q_INVOKABLE void chooseUnlockTarget();
+    Q_INVOKABLE void unlockFile(const QString &outPath);
+    void setPasswordFile(const QString &path);
 
     // Clones one whole disk onto another, internal or external; the running
     // system's disk may be the source, never the destination.
@@ -223,7 +226,6 @@ private:
                   std::function<void()> after = {});
     void localProgress(qint64 done, qint64 total);
     void extractTo(const QString &folder);
-    void setPasswordFile(const QString &path);
     QVariantMap m_windowsOptions;
     QPointer<QProcess> m_lister;
     QElapsedTimer m_clock;

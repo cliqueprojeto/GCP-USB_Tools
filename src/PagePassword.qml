@@ -41,7 +41,7 @@ ColumnLayout {
                 Label {
                     Layout.fillWidth: true
                     visible: page.hasFile
-                    text: page.file.type + (page.file.supported ? "" : "  ·  " + qsTr("not supported"))
+                    text: page.file.type + ((page.file.supported || page.file.removable) ? "" : "  ·  " + qsTr("not supported"))
                     color: theme.colors.muted || theme.foreground
                     font.pixelSize: 12
                 }
@@ -55,11 +55,47 @@ ColumnLayout {
         }
         Label {
             Layout.fillWidth: true
-            visible: page.hasFile && page.file.supported === false
+            visible: page.hasFile && page.file.supported === false && page.file.removable !== true
             text: qsTr("This kind of file isn't supported, or it isn't password-protected.")
             wrapMode: Text.Wrap
             color: theme.colors.yellow || theme.foreground
             font.pixelSize: 12
+        }
+    }
+
+    // Editing protection — removed outright, no password to find.
+    PanelCard {
+        Layout.fillWidth: true
+        visible: page.hasFile && page.file.removable === true
+        title: qsTr("Remove the editing lock")
+        subtitle: qsTr("This file isn't encrypted — it only has a lock on editing (a protected sheet, workbook, document, or VBA project). It opens without a password, so there is nothing to find: the lock is simply removed, saved to a new copy. Your original is left untouched.")
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+            Repeater {
+                model: page.hasFile ? (page.file.locks || []) : []
+                delegate: Rectangle {
+                    required property string modelData
+                    implicitWidth: lockLabel.implicitWidth + 16
+                    implicitHeight: lockLabel.implicitHeight + 10
+                    radius: Math.min(6, theme.radius)
+                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.12)
+                    Label {
+                        id: lockLabel
+                        anchors.centerIn: parent
+                        text: modelData
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                }
+            }
+        }
+        AccentButton {
+            objectName: "unlockFile"
+            Layout.fillWidth: true
+            text: qsTr("Remove the lock and save a copy…")
+            enabled: !backend.busy
+            onClicked: backend.chooseUnlockTarget()
         }
     }
 

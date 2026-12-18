@@ -262,6 +262,8 @@ void Backend::picked(const QString &purpose, const QUrl &url) {
         setPasswordFile(path);
     else if (purpose == "efibuild")
         buildEfi(path);
+    else if (purpose == "unlock")
+        unlockFile(path);
 }
 
 void Backend::chooseEfiTarget() {
@@ -652,6 +654,8 @@ QString Backend::status() const {
         return tr("Searching for recoverable files…");
     if (m_stage == "password")
         return tr("Trying the dictionary…");
+    if (m_stage == "unlock-file")
+        return tr("Removing the protection…");
     if (m_stage == "install")
         return tr("Installing the tools…");
     if (m_stage == "answers")
@@ -770,10 +774,46 @@ void Backend::refreshMountedImages() {
 
 void Backend::setPasswordFile(const QString &path) {
     const PasswordTools::Kind kind = PasswordTools::identify(path);
+    // Editing protection (sheet/workbook/document/VBA) is a separate thing
+    // from an open password: it is removed outright, no cracking needed.
+    const PasswordTools::Protection lock = PasswordTools::detectProtection(path);
     m_passwordFile = {{"path", path}, {"name", QFileInfo(path).fileName()},
-                      {"type", kind.name}, {"supported", kind.supported}};
+                      {"type", kind.name}, {"supported", kind.supported},
+                      {"locks", lock.what}, {"removable", lock.removable}, {"lockNote", lock.note}};
     m_recoveredPassword.clear();
     emit passwordChanged();
+}
+
+void Backend::chooseUnlockTarget() {
+    if (!m_picker || m_passwordFile.value("path").toString().isEmpty())
+        return;
+    const QString source = m_passwordFile.value("path").toString();
+    FilePicker::Request request;
+    request.purpose = "unlock";
+    request.save = true;
+    request.title = tr("Save the unlocked copy");
+    request.suggestedName = tr("%1 (unlocked).%2").arg(QFileInfo(source).completeBaseName(),
+                                                       QFileInfo(source).suffix());
+    request.startFolder = QFileInfo(source).absolutePath();
+    m_picker->pick(request);
+}
+
+void Backend::unlockFile(const QString &outPath) {
+    const QString file = m_passwordFile.value("path").toString();
+    if (file.isEmpty() || busy())
+        return;
+    auto result = std::make_shared<PasswordTools::Outcome>();
+    runLocal("unlock", "unlock-file",
+             [file, outPath, result](const std::atomic_bool &cancelled, auto progress) -> QString {
+                 *result = PasswordTools::unlock(file, outPath, cancelled, progress);
+                 return result->ok ? QString() : result->error;
+             },
+             [this, result, outPath] {
+                 if (result->ok) {
+                     m_detail = tr("Saved the unlocked copy.");
+                     openFolder(QFileInfo(outPath).absolutePath());
+                 }
+             });
 }
 
 void Backend::extractTo(const QString &folder) {

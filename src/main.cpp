@@ -148,6 +148,8 @@ int main(int argc, char *argv[]) {
             backend.setShowInternal(true);
         if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCAN"))
             backend.scanHardware();
+        if (const QString locked = qEnvironmentVariable("OMARCHY_LOOK_PASSWORD"); !locked.isEmpty())
+            backend.setPasswordFile(locked);
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());

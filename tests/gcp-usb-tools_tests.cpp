@@ -1,6 +1,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -22,6 +23,7 @@
 #include "efibuild.h"
 #include "hackmatch.h"
 #include "hwscan.h"
+#include "passwordtools.h"
 #include "plist.h"
 #include "helper.h"
 #include "imageinfo.h"
@@ -540,6 +542,49 @@ private slots:
         QString error;
         const QByteArray xml = Plist::serialize(config);
         QVERIFY2(!Plist::parse(xml, &error).toMap().isEmpty(), qPrintable(error));
+    }
+
+    void unlockStripsOfficeProtection() {
+        if (!PasswordTools::canUnlock())
+            QSKIP("zip/unzip not installed");
+        QTemporaryDir dir;
+        const QString src = dir.path() + "/src";
+        QVERIFY(QDir().mkpath(src + "/xl/worksheets"));
+        QVERIFY(write(src + "/[Content_Types].xml",
+                      "<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                      "<Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>"));
+        QVERIFY(write(src + "/xl/workbook.xml",
+                      "<?xml version=\"1.0\"?><workbook><workbookProtection workbookPassword=\"CC3B\" lockStructure=\"1\"/>"
+                      "<sheets/></workbook>"));
+        QVERIFY(write(src + "/xl/worksheets/sheet1.xml",
+                      "<?xml version=\"1.0\"?><worksheet><sheetData/>"
+                      "<sheetProtection sheet=\"1\" password=\"CC3B\"/></worksheet>"));
+        const QString xlsx = dir.path() + "/book.xlsx";
+        QProcess zip;
+        zip.setWorkingDirectory(src);
+        zip.start("zip", {"-r", "-X", "-q", xlsx, "."});
+        QVERIFY(zip.waitForFinished(30000));
+        QVERIFY(QFileInfo::exists(xlsx));
+
+        // Detected as removable, naming the two locks.
+        const PasswordTools::Protection found = PasswordTools::detectProtection(xlsx);
+        QVERIFY(found.removable);
+        QVERIFY(found.what.join(' ').contains("sheet", Qt::CaseInsensitive));
+        QVERIFY(found.what.join(' ').contains("workbook", Qt::CaseInsensitive));
+
+        // Unlocked copy opens as a zip with the protection tags gone.
+        const QString out = dir.path() + "/book-unlocked.xlsx";
+        std::atomic_bool cancel{false};
+        const PasswordTools::Outcome result = PasswordTools::unlock(xlsx, out, cancel, {});
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QProcess show;
+        show.start("unzip", {"-p", out, "xl/worksheets/sheet1.xml"});
+        QVERIFY(show.waitForFinished(15000));
+        QVERIFY(!show.readAllStandardOutput().contains("sheetProtection"));
+        // And the file that had no protection is reported as such.
+        const QString plainOut = dir.path() + "/plain.docx";
+        QVERIFY(write(dir.path() + "/plain.txt", "x"));
+        QCOMPARE(PasswordTools::detectProtection(dir.path() + "/plain.txt").removable, false);
     }
 
     void hardwareScanReadsRealParts() {

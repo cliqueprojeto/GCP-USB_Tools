@@ -43,4 +43,26 @@ Outcome recover(const QString &file, const QStringList &hintWords, const QString
 
 // Parses "password (filename)" from john's cracked-password output.
 QString parseCracked(const QString &johnOutput);
+
+// Protection that locks *editing* without locking *opening*: an Excel sheet
+// or workbook, a Word editing restriction, a PowerPoint change lock, or a
+// VBA project password. None of these needs cracking — the file is not
+// encrypted, only marked read-only — so the protection is removed outright
+// on a copy, instantly. Only the modern Office family (.xlsx, .docx, .pptx
+// and their macro forms), which is a zip of XML, is handled; a password
+// that truly encrypts the file goes through recover() instead.
+struct Protection {
+    QStringList what;        // human list: "Excel sheet", "VBA project", …
+    bool removable = false;  // unlock() can strip it
+    QString note;            // why it was not detected or cannot be removed
+};
+Protection detectProtection(const QString &file);
+
+// Whether the zip tools unlock() needs are installed.
+bool canUnlock();
+
+// Writes an unlocked copy to outPath: the same file with every editing
+// protection stripped. The original is only read.
+Outcome unlock(const QString &file, const QString &outPath,
+               const std::atomic_bool &cancelled, const Progress &progress);
 }
