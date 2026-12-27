@@ -35,6 +35,14 @@ ApplicationWindow {
         { icon: "lock", title: qsTr("Password"), subtitle: qsTr("Recover a forgotten password for your own locked file.") },
         { icon: "laptop", title: qsTr("Hackintosh"), subtitle: qsTr("Check if this computer can run macOS, and what it needs.") }
     ]
+    // The tools gathered into groups for the sidebar; each number is an index
+    // into pages above, so the pages and shortcuts keep their order.
+    readonly property var groups: [
+        { title: qsTr("Drive & media"), items: [0, 1, 5, 4, 7] },
+        { title: qsTr("Disk images"), items: [6] },
+        { title: qsTr("Hackintosh"), items: [9, 2, 3] },
+        { title: qsTr("Files"), items: [8] }
+    ]
 
     Shortcut { sequence: "?"; enabled: !win.typing || help.opened; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: win.close() }
@@ -138,51 +146,67 @@ ApplicationWindow {
                         }
                     }
 
+                    // The tools, gathered into clear groups instead of one long
+                    // list, so each job is easy to find.
                     Repeater {
-                        model: win.pages
-                        delegate: Rectangle {
-                            id: nav
+                        model: win.groups
+                        delegate: ColumnLayout {
+                            id: group
                             required property var modelData
-                            required property int index
-                            objectName: "nav" + index
                             Layout.fillWidth: true
-                            implicitHeight: 44
-                            radius: Math.min(8, theme.radius)
-                            color: win.page === index ? (theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2))
-                                                      : (navHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent")
-                            HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: win.page = nav.index }
-                            Rectangle {
-                                visible: win.page === nav.index
-                                width: 3
-                                height: 22
-                                radius: 2
-                                color: theme.accent
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
+                            spacing: 2
+                            Label {
+                                text: group.modelData.title
+                                font.pixelSize: 11
+                                font.bold: true
+                                font.capitalization: Font.AllUppercase
+                                color: theme.colors.muted || theme.foreground
+                                Layout.topMargin: 12
+                                Layout.leftMargin: 8
+                                Layout.bottomMargin: 2
                             }
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 10
-                                spacing: 12
-                                AppIcon {
-                                    name: nav.modelData.icon
-                                    color: win.page === nav.index ? theme.accent : theme.foreground
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                }
-                                Label {
+                            Repeater {
+                                model: group.modelData.items
+                                delegate: Rectangle {
+                                    id: nav
+                                    required property int modelData
+                                    objectName: "nav" + modelData
+                                    readonly property int pageIndex: modelData
                                     Layout.fillWidth: true
-                                    text: nav.modelData.title
-                                    font.pixelSize: 14
-                                    font.bold: win.page === nav.index
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    text: nav.index + 1
-                                    font.pixelSize: 11
-                                    color: theme.colors.muted || theme.foreground
+                                    implicitHeight: 42
+                                    radius: Math.min(8, theme.radius)
+                                    color: win.page === pageIndex ? (theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2))
+                                                              : (navHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent")
+                                    HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: win.page = nav.pageIndex }
+                                    Rectangle {
+                                        visible: win.page === nav.pageIndex
+                                        width: 3
+                                        height: 22
+                                        radius: 2
+                                        color: theme.accent
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                    }
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 10
+                                        spacing: 12
+                                        AppIcon {
+                                            name: win.pages[nav.pageIndex].icon
+                                            color: win.page === nav.pageIndex ? theme.accent : theme.foreground
+                                            Layout.preferredWidth: 20
+                                            Layout.preferredHeight: 20
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: win.pages[nav.pageIndex].title
+                                            font.pixelSize: 14
+                                            font.bold: win.page === nav.pageIndex
+                                            elide: Text.ElideRight
+                                        }
+                                    }
                                 }
                             }
                         }

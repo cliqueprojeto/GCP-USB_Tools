@@ -9,6 +9,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -81,8 +82,21 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
 
-    // Quietly check for a newer release a moment after launch.
-    QTimer::singleShot(2500, &updater, &Updater::checkOnStartup);
+    // Developer/QA: grab the window to a PNG and quit (used to verify the UI
+    // without a display). Set GCP_SHOT=/path/to.png and optionally GCP_SHOT_PAGE.
+    if (const QString shot = qEnvironmentVariable("GCP_SHOT"); !shot.isEmpty()) {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+            if (const QString page = qEnvironmentVariable("GCP_SHOT_PAGE"); !page.isEmpty())
+                window->setProperty("page", page.toInt());
+            QTimer::singleShot(1200, &app, [window, shot] {
+                window->grabWindow().save(shot);
+                QCoreApplication::quit();
+            });
+        }
+    } else {
+        // Quietly check for a newer release a moment after launch.
+        QTimer::singleShot(2500, &updater, &Updater::checkOnStartup);
+    }
 
     return app.exec();
 }
