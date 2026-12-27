@@ -2,6 +2,9 @@
 #include "storage.h"
 #include <QIODevice>
 #include <QFile>
+#include <QVariantList>
+#include <atomic>
+#include <functional>
 
 namespace DesktopStorage {
 struct Job {
@@ -13,6 +16,15 @@ struct Job {
 };
 QString validate(const Job &job, const QList<Disk> &inventory);
 QString runAuthorized(const Job &job);
+// Same as runAuthorized, but cancellable and reporting progress. The current
+// privileged step does not stream byte counts, so progress stays indeterminate
+// until the elevated helper gains a progress channel; cancellation is honoured
+// before the helper is launched.
+QString runAuthorizedJob(const Job &job, const std::atomic_bool &cancelled,
+                         const std::function<void(qint64, qint64)> &progress);
+// Disk images attached on this computer now, shaped for the Images page:
+// [{loop(=image path), image, name, mountpoints:[...]}]. Platform-specific.
+QVariantList attachedImages();
 int helper(const QString &encoded);
 QString copyVerified(QIODevice &input, QIODevice &output, qint64 bytes,
                      QIODevice *badRanges = nullptr);

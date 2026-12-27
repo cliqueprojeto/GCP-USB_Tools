@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
+#include <QVariantList>
 
 namespace DesktopStorage {
 static const QString diskutil = QStringLiteral("/usr/sbin/diskutil");
@@ -176,5 +177,53 @@ QString hardwareReport() {
         {"SPHardwareDataType", "SPDisplaysDataType", "SPStorageDataType",
          "SPUSBDataType", "SPAudioDataType", "-detailLevel", "mini"});
     return result.error.isEmpty() ? QString::fromUtf8(result.output) : result.error;
+}
+
+// The EFI system partitions on one external disk, for the EFI & Kexts page.
+QVariantList efiPartitionsOf(const Disk &disk) {
+    QVariantList found;
+    QString error;
+    const auto data = dictionary(execute(diskutil, {"list", "-plist", disk.id}), error);
+    if (!error.isEmpty())
+        return found;
+    for (const auto &item : data.value("AllDisksAndPartitions").toList()) {
+        for (const auto &value : item.toMap().value("Partitions").toList()) {
+            const auto part = value.toMap();
+            const QString id = part.value("DeviceIdentifier").toString();
+            if (part.value("Content") != "EFI" || parentDisk(id) != disk.id || id == disk.id)
+                continue;
+            QString e;
+            const auto info = dictionary(execute(diskutil, {"info", "-plist", id}), e);
+            found << QVariantMap{{"path", "/dev/" + id}, {"name", id}, {"label", "EFI"},
+                                 {"fstype", "EFI"}, {"efi", true},
+                                 {"size", info.value("TotalSize", info.value("Size")).toLongLong()},
+                                 {"mountpoint", info.value("MountPoint").toString()}};
+        }
+    }
+    return found;
+}
+
+// Disk images attached now (hdiutil), shaped for the Images page.
+QVariantList attachedImages() {
+    QVariantList images;
+    QString error;
+    const auto info = dictionary(execute("/usr/bin/hdiutil", {"info", "-plist"}), error);
+    if (!error.isEmpty())
+        return images;
+    for (const auto &value : info.value("images").toList()) {
+        const auto image = value.toMap();
+        const QString path = image.value("image-path").toString();
+        if (path.isEmpty() || path.startsWith("ram://"))
+            continue;
+        QStringList mounts;
+        for (const auto &entry : image.value("system-entities").toList()) {
+            const auto folder = entry.toMap().value("mount-point").toString();
+            if (folder.startsWith("/Volumes/"))
+                mounts << folder;
+        }
+        images << QVariantMap{{"loop", path}, {"image", path},
+                              {"name", QFileInfo(path).fileName()}, {"mountpoints", mounts}};
+    }
+    return images;
 }
 }

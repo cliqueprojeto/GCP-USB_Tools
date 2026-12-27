@@ -306,6 +306,15 @@ int helper(const QString &encoded) {
     return 0;
 }
 
+QString runAuthorizedJob(const Job &job, const std::atomic_bool &cancelled,
+                         const std::function<void(qint64, qint64)> &progress) {
+    if (cancelled.load())
+        return QStringLiteral("cancelled");
+    if (progress)
+        progress(0, 0);  // indeterminate: the elevated step runs as one block
+    return runAuthorized(job);
+}
+
 QString runAuthorized(const Job &job) {
     const QJsonObject request{{"action", job.action}, {"disk", describe(job.disk)},
         {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}};
