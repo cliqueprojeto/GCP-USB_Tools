@@ -31,6 +31,12 @@ QString copyVerified(QIODevice &input, QIODevice &output, qint64 bytes,
 QString hardwareReport();
 QString formatExternal(const Disk &disk, const QString &format);
 QString mountEfi(const Disk &disk);
+// Checks and repairs the file systems on an external disk (platform-specific).
+QString repairDisk(const Disk &disk);
+// Erases the disk (FAT32/GPT) and lays an OpenCore EFI folder onto it, making a
+// bootable macOS/Hackintosh stick. `efiFolder` is the EFI directory (or a folder
+// that contains one). Platform-specific.
+QString createOpenCoreUsb(const Disk &disk, const QString &efiFolder);
 QString prepareDisk(const Disk &disk);
 bool openDevice(QFile &file, const Disk &disk, bool writable);
 QString nativePath(const Disk &disk);

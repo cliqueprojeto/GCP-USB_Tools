@@ -575,16 +575,38 @@ void DesktopBackend::cloneDrive(const QString &sourcePath, const QString &target
 void DesktopBackend::createMacUsb() {
     if (drive().isEmpty() || m_macEfi.isEmpty())
         return;
-    // The native OpenCore-USB builder is wired in a later increment; guide for now.
-    emit notice(tr("Creating the macOS stick on this system is coming in an update. For now, format the drive as FAT32 (GPT) and copy the EFI folder into it."));
+    const QString efi = m_macEfi;
+    runJob("macusb", "mac-usb", [this, efi](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(buildJob("mac-usb", efi), c, progress);
+    });
 }
 
 void DesktopBackend::repairDrive() {
-    emit notice(tr("Repair on this system is coming in an update."));
+    if (drive().isEmpty())
+        return;
+    runJob("repair", "repair", [this](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(buildJob("repair"), c, progress);
+    });
 }
 
 void DesktopBackend::surfaceScan() {
-    emit notice(tr("Surface scan on this system is coming in an update."));
+    if (drive().isEmpty())
+        return;
+    const QString report = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                               .filePath("gcp-surface-scan.txt");
+    QFile::remove(report);
+    runJob("scan", "scan", [this, report](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(buildJob("scan", report), c, progress);
+    }, [this, report] {
+        QFile f(report);
+        if (!f.open(QIODevice::ReadOnly))
+            return;
+        const QString text = QString::fromUtf8(f.readAll());
+        f.close();
+        QFile::remove(report);
+        const QString body = text.section('|', 1);
+        emit notice(body.isEmpty() ? text : body);
+    });
 }
 
 void DesktopBackend::installTools() {

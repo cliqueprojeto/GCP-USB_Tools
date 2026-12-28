@@ -4,11 +4,15 @@
 #include <IOKit/IOBSD.h>
 #endif
 #include "plist.h"
+#include "imagetools.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
+#include <QThread>
 #include <QVariantList>
+#include <atomic>
 
 namespace DesktopStorage {
 static const QString diskutil = QStringLiteral("/usr/sbin/diskutil");
@@ -225,5 +229,98 @@ QVariantList attachedImages() {
                               {"name", QFileInfo(path).fileName()}, {"mountpoints", mounts}};
     }
     return images;
+}
+
+// Repairs every file system on the external disk. EFI partitions are left alone.
+QString repairDisk(const Disk &disk) {
+    QString error;
+    const auto data = dictionary(execute(diskutil, {"list", "-plist", disk.id}), error);
+    if (!error.isEmpty())
+        return error;
+    QStringList targets;
+    for (const auto &item : data.value("AllDisksAndPartitions").toList()) {
+        for (const auto &value : item.toMap().value("Partitions").toList()) {
+            const auto part = value.toMap();
+            const QString id = part.value("DeviceIdentifier").toString();
+            const QString content = part.value("Content").toString();
+            if (id.isEmpty() || id == disk.id || content == "EFI")
+                continue;
+            targets << id;
+        }
+    }
+    if (targets.isEmpty())
+        targets << disk.id; // a whole-disk volume with no partition table
+    QString firstError;
+    for (const QString &id : targets) {
+        const auto result = runLong(diskutil, {"repairVolume", id});
+        if (!result.error.isEmpty() && firstError.isEmpty())
+            firstError = result.error;
+    }
+    return firstError;
+}
+
+// Finds where diskutil mounted the main (non-EFI) volume of the disk.
+static QString dataVolumeMount(const Disk &disk) {
+    QString error;
+    const auto data = dictionary(execute(diskutil, {"list", "-plist", disk.id}), error);
+    if (!error.isEmpty())
+        return {};
+    for (const auto &item : data.value("AllDisksAndPartitions").toList()) {
+        for (const auto &value : item.toMap().value("Partitions").toList()) {
+            const auto part = value.toMap();
+            const QString id = part.value("DeviceIdentifier").toString();
+            if (id.isEmpty() || id == disk.id || part.value("Content") == "EFI")
+                continue;
+            QString e;
+            auto info = dictionary(execute(diskutil, {"info", "-plist", id}), e);
+            QString mount = info.value("MountPoint").toString();
+            if (mount.isEmpty()) {
+                runLong(diskutil, {"mount", id});
+                info = dictionary(execute(diskutil, {"info", "-plist", id}), e);
+                mount = info.value("MountPoint").toString();
+            }
+            if (!mount.isEmpty())
+                return mount;
+        }
+    }
+    return {};
+}
+
+// Erases the disk as FAT32/GPT and copies an OpenCore EFI folder onto it so the
+// stick boots macOS. The whole disk is wiped first.
+QString createOpenCoreUsb(const Disk &disk, const QString &efiFolder) {
+    // Resolve the EFI source: accept either the EFI directory itself, or a
+    // folder that contains one.
+    QString source = efiFolder;
+    if (QFileInfo(efiFolder).fileName().compare("EFI", Qt::CaseInsensitive) != 0
+        && QDir(efiFolder).exists("EFI"))
+        source = QDir(efiFolder).filePath("EFI");
+    if (!QFileInfo(source).isDir())
+        return "A pasta EFI do OpenCore não foi encontrada.";
+
+    const QString error = formatExternal(disk, "FAT32");
+    if (!error.isEmpty())
+        return error;
+
+    // diskutil mounts the fresh volume; give it a moment and locate it.
+    QString mount;
+    for (int attempt = 0; attempt < 10 && mount.isEmpty(); ++attempt) {
+        mount = dataVolumeMount(disk);
+        if (mount.isEmpty())
+            QThread::msleep(300);
+    }
+    if (mount.isEmpty())
+        return "O disco foi formatado, mas o volume não apareceu para copiar o EFI.";
+
+    std::atomic_bool cancelled{false};
+    const QString copyError = ImageTools::copyTree(source, mount + "/EFI", cancelled,
+                                                   [](qint64, qint64) {});
+    if (!copyError.isEmpty())
+        return "O disco foi formatado, mas a cópia do EFI falhou: " + copyError;
+    // macOS leaves AppleDouble "._" companions on FAT volumes; merge them away so
+    // the OpenCore EFI is clean.
+    execute("/usr/sbin/dot_clean", {"-m", mount});
+    execute("/bin/sync", {});
+    return {};
 }
 }

@@ -81,6 +81,23 @@ private slots:
         QCOMPARE(output.data(), input.data() + QByteArray(4096, '\0'));
         QCOMPARE(log.data(), QByteArray("4096,4096\n"));
     }
+    void validateNativeActions() {
+        Disk disk{"disk7", "USB", 8192, {}, "uid7"};
+        const QList<Disk> inv{disk};
+        // repair needs only a present external disk.
+        QVERIFY(validate(Job{"repair", disk, {}, {}, {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"repair", disk, {}, {}, {}}, {}).isEmpty());
+        // scan needs an absolute report path.
+        QVERIFY(validate(Job{"scan", disk, {}, "/tmp/scan.txt", {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"scan", disk, {}, "scan.txt", {}}, inv).isEmpty());
+        // mac-usb needs an existing EFI directory.
+        QTemporaryDir efiDir;
+        QVERIFY(efiDir.isValid());
+        QVERIFY(validate(Job{"mac-usb", disk, {}, efiDir.path(), {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"mac-usb", disk, {}, efiDir.filePath("missing"), {}}, inv).isEmpty());
+        // Unknown actions are still rejected.
+        QVERIFY(!validate(Job{"bogus", disk, {}, {}, {}}, inv).isEmpty());
+    }
     void efi() {
         QTemporaryDir temp;
         const auto root = temp.filePath("EFI");

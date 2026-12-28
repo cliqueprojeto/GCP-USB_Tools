@@ -71,7 +71,15 @@ QString validate(const Job &job, const QList<Disk> &inventory) {
             return "Escolha um arquivo .img novo.";
         if (QStorageInfo(QFileInfo(job.file).absolutePath()).bytesAvailable() < job.disk.size)
             return "Espaço insuficiente para a imagem.";
-    } else if (job.action != "efi") {
+    } else if (job.action == "mac-usb") {
+        QFileInfo efi(job.file);
+        if (!efi.isAbsolute() || !efi.isDir() || !efi.isReadable())
+            return "Escolha a pasta EFI do OpenCore.";
+    } else if (job.action == "scan") {
+        // The scan writes its report to this path; it reads the disk only.
+        if (!QDir::isAbsolutePath(job.file))
+            return "Caminho de relatório inválido.";
+    } else if (job.action != "efi" && job.action != "repair") {
         return "Operação desconhecida.";
     }
     if (job.action == "backup" || job.action == "rescue" || job.action == "write") {
@@ -188,6 +196,58 @@ bool openDevice(QFile &file, const Disk &disk, bool writable) {
 #endif
 }
 
+// Reads the whole device without writing to it, counting sectors that cannot be
+// read, and leaves a short report at `reportPath` for the app to show.
+static QString scanSurface(const Disk &disk, const QString &reportPath) {
+#if defined(Q_OS_MACOS)
+    prepareDisk(disk); // unmount volumes so reads are not disturbed
+#endif
+    QFile device;
+    if (!openDevice(device, disk, false))
+        return "Não foi possível abrir o disco para leitura.";
+    const qint64 total = disk.size;
+    QByteArray buffer(1024 * 1024, Qt::Uninitialized);
+    qint64 badBytes = 0, badRuns = 0;
+    for (qint64 pos = 0; pos < total;) {
+        const qint64 count = qMin<qint64>(buffer.size(), total - pos);
+        if (device.read(buffer.data(), count) != count) {
+            // Narrow down which 4 KiB blocks are unreadable.
+            bool inRun = false;
+            for (qint64 i = 0; i < count; i += 4096) {
+                const qint64 length = qMin<qint64>(4096, count - i);
+                const bool ok = device.seek(pos + i) && device.read(buffer.data(), length) == length;
+                if (!ok) {
+                    badBytes += length;
+                    if (!inRun) { badRuns++; inRun = true; }
+                } else {
+                    inRun = false;
+                }
+            }
+            if (pos + count < total && !device.seek(pos + count))
+                return "O disco parou de responder durante a leitura.";
+        }
+        pos += count;
+    }
+    device.close();
+
+    QFile report(reportPath);
+    if (report.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        const QString text = badBytes == 0
+            ? QStringLiteral("OK|Varredura concluída. Todo o disco (%1 bytes) foi lido sem erros.")
+                  .arg(total)
+            : QStringLiteral("WARN|%1 bytes ilegíveis em %2 região(ões). Faça backup do que der e substitua o disco.")
+                  .arg(badBytes).arg(badRuns);
+        report.write(text.toUtf8());
+        report.close();
+#if defined(Q_OS_MACOS)
+        struct stat console{};
+        if (::stat("/dev/console", &console) == 0 && console.st_uid != 0)
+            ::chown(reportPath.toLocal8Bit().constData(), console.st_uid, console.st_gid);
+#endif
+    }
+    return {};
+}
+
 static QString perform(Job job) {
     QString error;
     auto inventory = externalDisks(error);
@@ -206,6 +266,17 @@ static QString perform(Job job) {
         return formatExternal(job.disk, job.format);
     if (job.action == "efi")
         return mountEfi(job.disk);
+#ifdef Q_OS_MACOS
+    if (job.action == "repair")
+        return repairDisk(job.disk);
+    if (job.action == "mac-usb")
+        return createOpenCoreUsb(job.disk, job.file);
+#else
+    if (job.action == "repair" || job.action == "mac-usb")
+        return "Disponível no macOS.";
+#endif
+    if (job.action == "scan")
+        return scanSurface(job.disk, job.file);
 
     const bool backup = job.action == "backup" || job.action == "rescue";
     QFile input, output, log;
