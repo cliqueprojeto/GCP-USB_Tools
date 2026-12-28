@@ -37,7 +37,7 @@ jobs:
         run: |
           New-Item -ItemType Directory build/stage
           Copy-Item build/windows/Release/gcp-usb-tools.exe build/stage/
-          windeployqt --release --no-translations build/stage/gcp-usb-tools.exe
+          windeployqt --release --no-translations --qmldir src --no-system-d3d-compiler build/stage/gcp-usb-tools.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows/setup.iss
       - name: Verify installation and startup

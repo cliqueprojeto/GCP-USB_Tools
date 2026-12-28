@@ -266,14 +266,14 @@ static QString perform(Job job) {
         return formatExternal(job.disk, job.format);
     if (job.action == "efi")
         return mountEfi(job.disk);
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     if (job.action == "repair")
         return repairDisk(job.disk);
     if (job.action == "mac-usb")
         return createOpenCoreUsb(job.disk, job.file);
 #else
     if (job.action == "repair" || job.action == "mac-usb")
-        return "Disponível no macOS.";
+        return "Disponível no macOS e no Windows.";
 #endif
     if (job.action == "scan")
         return scanSurface(job.disk, job.file);

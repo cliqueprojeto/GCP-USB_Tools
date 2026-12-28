@@ -1,6 +1,7 @@
 #include "operations.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -138,6 +139,113 @@ QString mountEfi(const Disk &disk) {
         if (!$efi) { throw 'Partição EFI não encontrada' }
         if (!$efi.DriveLetter) { $efi | Add-PartitionAccessPath -AssignDriveLetter }
     )");
+}
+
+// Reads a ConvertTo-Json result that may be a single object or an array.
+static QJsonArray jsonRows(const QByteArray &out) {
+    const auto doc = QJsonDocument::fromJson(out);
+    if (doc.isArray())
+        return doc.array();
+    if (doc.isObject())
+        return QJsonArray{doc.object()};
+    return {};
+}
+
+// The EFI system partitions on one external disk, for the EFI & Kexts page.
+QVariantList efiPartitionsOf(const Disk &disk) {
+    QVariantList found;
+    const auto uid = QString::fromLatin1(disk.uniqueId.toUtf8().toBase64());
+    const auto result = powershell(QString(R"(
+        $disk = Get-Disk -Number %1
+        $uid = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%2'))
+        if ($disk.UniqueId -ne $uid) { exit 0 }
+        $rows = @(Get-Partition -DiskNumber %1 | Where-Object {
+            $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
+        } | ForEach-Object {
+            [pscustomobject]@{num=$_.PartitionNumber; size=$_.Size; letter=([string]$_.DriveLetter)}
+        })
+        ConvertTo-Json -InputObject $rows -Compress
+    )").arg(disk.id, uid), execute);
+    if (!result.error.isEmpty())
+        return found;
+    for (const auto &value : jsonRows(result.output)) {
+        const auto row = value.toObject();
+        const QString letter = row.value("letter").toString().trimmed();
+        const QString mount = QRegularExpression("^[A-Z]$").match(letter).hasMatch()
+                                  ? letter + ":/" : QString();
+        found << QVariantMap{
+            {"path", "Disco " + disk.id + " partição " + QString::number(row.value("num").toInt())},
+            {"name", "EFI"}, {"label", "EFI"}, {"fstype", "EFI"}, {"efi", true},
+            {"size", row.value("size").toInteger()}, {"mountpoint", mount}};
+    }
+    return found;
+}
+
+// Disk images attached now (Mount-DiskImage), shaped for the Images page.
+QVariantList attachedImages() {
+    QVariantList images;
+    const auto result = powershell(R"(
+        $rows = @(Get-CimInstance -Namespace root\Microsoft\Windows\Storage -ClassName MSFT_DiskImage |
+            Where-Object { $_.Attached -and $_.ImagePath } | ForEach-Object {
+            $img = $_
+            $letters = @()
+            try {
+                $num = ($img | Get-DiskImage | Get-Disk -ErrorAction SilentlyContinue).Number
+                if ($num -ne $null) {
+                    $letters = @(Get-Partition -DiskNumber $num -ErrorAction SilentlyContinue |
+                        Where-Object { $_.DriveLetter } | ForEach-Object { [string]$_.DriveLetter + ':\' })
+                }
+            } catch {}
+            [pscustomobject]@{image=$img.ImagePath; mounts=$letters}
+        })
+        ConvertTo-Json -InputObject $rows -Compress -Depth 4
+    )", execute);
+    if (!result.error.isEmpty())
+        return images;
+    for (const auto &value : jsonRows(result.output)) {
+        const auto row = value.toObject();
+        const QString path = row.value("image").toString();
+        if (path.isEmpty())
+            continue;
+        QStringList mounts;
+        for (const auto &letter : row.value("mounts").toArray())
+            mounts << letter.toString();
+        images << QVariantMap{{"loop", path}, {"image", path},
+                              {"name", QFileInfo(path).fileName()}, {"mountpoints", mounts}};
+    }
+    return images;
+}
+
+// Checks and repairs every file system on the external disk.
+QString repairDisk(const Disk &disk) {
+    return diskCommand(disk, R"(
+        $letters = @(Get-Partition -DiskNumber $disk.Number |
+            Where-Object { $_.DriveLetter } | ForEach-Object { $_.DriveLetter })
+        if ($letters.Count -eq 0) { throw 'A unidade não tem volumes com letra para reparar.' }
+        foreach ($l in $letters) { Repair-Volume -DriveLetter $l -OfflineScanAndFix }
+    )");
+}
+
+// Erases the disk (FAT32/GPT) and copies an OpenCore EFI folder onto it so the
+// stick boots macOS. The whole disk is wiped first.
+QString createOpenCoreUsb(const Disk &disk, const QString &efiFolder) {
+    const QString encoded = QString::fromLatin1(QDir::toNativeSeparators(efiFolder).toUtf8().toBase64());
+    return diskCommand(disk, QString(R"(
+        $src = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%1'))
+        if (Test-Path (Join-Path $src 'EFI')) { $src = Join-Path $src 'EFI' }
+        if (!(Test-Path $src)) { throw 'A pasta EFI do OpenCore não foi encontrada.' }
+        if ($disk.IsReadOnly) { throw 'Disco protegido contra escrita' }
+        if ($disk.PartitionStyle -ne 'RAW') { $disk | Clear-Disk -RemoveData -RemoveOEM -Confirm:$false }
+        Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+        # A 2 GB FAT32 boot partition keeps Format-Volume within its FAT32 limit.
+        $part = New-Partition -DiskNumber $disk.Number -Size 2GB -AssignDriveLetter
+        $part | Format-Volume -FileSystem FAT32 -NewFileSystemLabel OPENCORE -Confirm:$false | Out-Null
+        $root = [string]$part.DriveLetter + ':\'
+        Copy-Item -Path $src -Destination (Join-Path $root 'EFI') -Recurse -Force
+        if (!(Test-Path (Join-Path $root 'EFI\BOOT\BOOTx64.efi'))) {
+            throw 'O EFI copiado não contém EFI\BOOT\BOOTx64.efi.'
+        }
+    )").arg(encoded));
 }
 
 QString hardwareReport() {
