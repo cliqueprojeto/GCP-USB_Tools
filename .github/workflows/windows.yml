@@ -50,8 +50,15 @@ jobs:
           if ($install.ExitCode) { exit $install.ExitCode }
           $app = Start-Process "$env:LOCALAPPDATA\Programs\GCP-USB-TOOLS\gcp-usb-tools.exe" -PassThru
           if (!$app.WaitForInputIdle(30000)) { throw 'Startup timeout' }
-          $app.Refresh()
-          if (!$app.CloseMainWindow()) { throw 'Window missing' }
+          # The top-level window can register a moment after the process goes idle
+          # (the first disk scan runs on a worker); wait for it before closing.
+          $closed = $false
+          for ($i = 0; $i -lt 30 -and -not $closed; $i++) {
+            $app.Refresh()
+            if ($app.MainWindowHandle -ne 0) { $closed = $app.CloseMainWindow() }
+            if (-not $closed) { Start-Sleep -Milliseconds 500 }
+          }
+          if (-not $closed) { throw 'Window missing' }
           # On first launch the initial USB scan (PowerShell, cold) keeps the app
           # alive until it finishes; give it room before declaring failure.
           if (!$app.WaitForExit(45000)) { throw 'Application did not exit (timeout)' }
@@ -65,8 +72,13 @@ jobs:
           if ($upgrade.ExitCode) { exit $upgrade.ExitCode }
           $app = Get-Process -Name 'gcp-usb-tools' -ErrorAction Stop
           if (!$app.WaitForInputIdle(30000)) { throw 'Upgrade startup timeout' }
-          $app.Refresh()
-          if (!$app.CloseMainWindow()) { throw 'Updated window missing' }
+          $closed = $false
+          for ($i = 0; $i -lt 30 -and -not $closed; $i++) {
+            $app.Refresh()
+            if ($app.MainWindowHandle -ne 0) { $closed = $app.CloseMainWindow() }
+            if (-not $closed) { Start-Sleep -Milliseconds 500 }
+          }
+          if (-not $closed) { throw 'Updated window missing' }
           if (!$app.WaitForExit(45000)) { throw 'Updated application did not exit (timeout)' }
           if ($app.ExitCode) { throw "Updated application exited with code $($app.ExitCode)" }
       - uses: actions/upload-artifact@v4

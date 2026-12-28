@@ -161,7 +161,7 @@ signals:
     void efiMounted(const QString &mountpoint);
 
 private:
-    void applyDisks(const QList<DesktopStorage::Disk> &disks);
+    void applyDisks(const QList<DesktopStorage::Disk> &disks, const QVariantList &efiPartitions);
     const DesktopStorage::Disk *diskForPath(const QString &path) const;
     DesktopStorage::Job buildJob(const QString &action, const QString &file = {},
                                  const QString &format = {}, const QString &sourcePath = {});

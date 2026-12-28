@@ -55,16 +55,33 @@ void DesktopBackend::refreshDrives() {
     auto *thread = QThread::create([this, locker = std::make_shared<QEventLoopLocker>()] {
         QString error;
         const QList<Disk> disks = DesktopStorage::externalDisks(error);
-        QMetaObject::invokeMethod(this, [this, disks] { applyDisks(disks); }, Qt::QueuedConnection);
+        // Enumerate EFI partitions here, off the GUI thread: on Windows each is a
+        // cold PowerShell call, and running them on the main thread froze the
+        // interface at startup (the window never became responsive to close).
+        QVariantList efi;
+        for (const Disk &disk : disks) {
+            const QString path = DesktopStorage::nativePath(disk);
+            for (const QVariant &part : DesktopStorage::efiPartitionsOf(disk)) {
+                QVariantMap map = part.toMap();
+                map.insert("drive", path);
+                map.insert("model", disk.name.isEmpty() ? disk.id : disk.name);
+                map.insert("system", false);
+                efi << map;
+            }
+        }
+        // The internal startup disk's EFI (for adding kexts to the live install).
+        efi << DesktopStorage::systemEfiPartitions();
+        QMetaObject::invokeMethod(this, [this, disks, efi] { applyDisks(disks, efi); },
+                                  Qt::QueuedConnection);
     });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start();
 }
 
-void DesktopBackend::applyDisks(const QList<Disk> &disks) {
+void DesktopBackend::applyDisks(const QList<Disk> &disks, const QVariantList &efiPartitions) {
     m_diskList = disks;
     m_allDrives.clear();
-    m_efiPartitions.clear();
+    m_efiPartitions = efiPartitions;
     for (const Disk &disk : disks) {
         const QString path = DesktopStorage::nativePath(disk);
         QVariantList partitions;
@@ -77,16 +94,7 @@ void DesktopBackend::applyDisks(const QList<Disk> &disks) {
         m_allDrives << QVariantMap{{"path", path}, {"name", disk.id}, {"model", disk.name.isEmpty() ? disk.id : disk.name},
                                    {"size", disk.size}, {"transport", "usb"}, {"removable", true},
                                    {"system", false}, {"partitions", partitions}, {"id", disk.id}};
-        for (const QVariant &efi : DesktopStorage::efiPartitionsOf(disk)) {
-            QVariantMap part = efi.toMap();
-            part.insert("drive", path);
-            part.insert("model", disk.name.isEmpty() ? disk.id : disk.name);
-            part.insert("system", false);
-            m_efiPartitions << part;
-        }
     }
-    // The internal startup disk's EFI (for adding kexts to the live install).
-    m_efiPartitions << DesktopStorage::systemEfiPartitions();
     emit drivesChanged();
     // Keep the same drive selected if it is still present, else the first.
     const QVariantList shown = drives();
