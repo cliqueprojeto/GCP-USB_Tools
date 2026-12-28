@@ -31,6 +31,13 @@ QString copyVerified(QIODevice &input, QIODevice &output, qint64 bytes,
 QString hardwareReport();
 QString formatExternal(const Disk &disk, const QString &format);
 QString mountEfi(const Disk &disk);
+// Mounts the EFI partition of the internal startup disk. Mount-only and fully
+// reversible, so it is the single privileged action allowed to touch the boot
+// disk; it never erases or writes partitions. Platform-specific.
+QString mountSystemEfi();
+// The startup disk's EFI partition(s), shaped like efiPartitionsOf() but with
+// system=true. Reading the partition map needs no privileges. Platform-specific.
+QVariantList systemEfiPartitions();
 // Checks and repairs the file systems on an external disk (platform-specific).
 QString repairDisk(const Disk &disk);
 // Erases the disk (FAT32/GPT) and lays an OpenCore EFI folder onto it, making a

@@ -141,6 +141,18 @@ QString mountEfi(const Disk &disk) {
     )");
 }
 
+QString mountSystemEfi() {
+    return powershell(R"(
+        $disk = @(Get-Disk | Where-Object { $_.IsBoot -or $_.IsSystem })[0]
+        if (!$disk) { throw 'Disco do sistema não encontrado' }
+        $efi = Get-Partition -DiskNumber $disk.Number | Where-Object {
+            $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
+        } | Select-Object -First 1
+        if (!$efi) { throw 'Partição EFI não encontrada' }
+        if (!$efi.DriveLetter) { $efi | Add-PartitionAccessPath -AssignDriveLetter }
+    )", runLong).error;
+}
+
 // Reads a ConvertTo-Json result that may be a single object or an array.
 static QJsonArray jsonRows(const QByteArray &out) {
     const auto doc = QJsonDocument::fromJson(out);
@@ -177,6 +189,40 @@ QVariantList efiPartitionsOf(const Disk &disk) {
             {"path", "Disco " + disk.id + " partição " + QString::number(row.value("num").toInt())},
             {"name", "EFI"}, {"label", "EFI"}, {"fstype", "EFI"}, {"efi", true},
             {"size", row.value("size").toInteger()}, {"mountpoint", mount}};
+    }
+    return found;
+}
+
+QVariantList systemEfiPartitions() {
+    QVariantList found;
+    const auto result = powershell(R"(
+        $disk = @(Get-Disk | Where-Object { $_.IsBoot -or $_.IsSystem })[0]
+        if (!$disk) { exit 0 }
+        $rows = @(Get-Partition -DiskNumber $disk.Number | Where-Object {
+            $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
+        } | ForEach-Object {
+            [pscustomobject]@{num=$_.PartitionNumber; size=$_.Size;
+                              letter=([string]$_.DriveLetter); number=$disk.Number;
+                              model=([string]$disk.FriendlyName)}
+        })
+        ConvertTo-Json -InputObject $rows -Compress
+    )", execute);
+    if (!result.error.isEmpty())
+        return found;
+    for (const auto &value : jsonRows(result.output)) {
+        const auto row = value.toObject();
+        const QString letter = row.value("letter").toString().trimmed();
+        const QString mount = QRegularExpression("^[A-Z]$").match(letter).hasMatch()
+                                  ? letter + ":/" : QString();
+        const QString model = row.value("model").toString().isEmpty()
+                                  ? QStringLiteral("Disco do sistema") : row.value("model").toString();
+        found << QVariantMap{
+            {"path", "Disco " + QString::number(row.value("number").toInt()) + " partição "
+                         + QString::number(row.value("num").toInt())},
+            {"name", "EFI"}, {"label", "EFI"}, {"fstype", "EFI"}, {"efi", true},
+            {"size", row.value("size").toInteger()}, {"mountpoint", mount},
+            {"system", true}, {"model", model},
+            {"drive", "Disco " + QString::number(row.value("number").toInt())}};
     }
     return found;
 }

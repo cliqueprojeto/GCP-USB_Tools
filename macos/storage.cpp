@@ -8,6 +8,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
 #include <QThread>
@@ -151,13 +152,45 @@ QString nativePath(const Disk &disk) {
     return "/dev/" + disk.id;
 }
 
+// Runs diskutil with a hard ceiling so a wedged device can never freeze the
+// elevated helper (which runs as root and cannot be killed by the app when the
+// user cancels). On timeout the child is terminated and an error is returned,
+// so the helper exits and the authorization session ends cleanly.
+static QString runBounded(const QStringList &args, int timeoutMs) {
+    QProcess process;
+    process.start(diskutil, args);
+    if (!process.waitForStarted(30000))
+        return process.errorString().isEmpty() ? QStringLiteral("diskutil não respondeu.")
+                                                : process.errorString();
+    if (!process.waitForFinished(timeoutMs)) {
+        process.terminate();
+        if (!process.waitForFinished(3000))
+            process.kill();
+        process.waitForFinished(3000);
+        return QStringLiteral(
+            "O dispositivo não respondeu a tempo. Desconecte e reconecte o "
+            "dispositivo e tente novamente.");
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        QString error = QString::fromUtf8(process.readAllStandardError()).trimmed();
+        if (error.isEmpty())
+            error = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+        return error.isEmpty() ? QStringLiteral("Operação recusada pelo sistema.") : error;
+    }
+    return {};
+}
+
 QString prepareDisk(const Disk &disk) {
-    return runLong(diskutil, {"unmountDisk", disk.id}).error;
+    // A busy volume can wedge unmount; bound it so write/clone cannot hang here.
+    return runBounded({"unmountDisk", disk.id}, 2 * 60 * 1000);
 }
 
 QString formatExternal(const Disk &disk, const QString &format) {
     const auto type = format == "FAT32" ? "MS-DOS FAT32" : "ExFAT";
-    return runLong(diskutil, {"eraseDisk", type, "GCPUSB", "GPT", disk.id}).error;
+    // Force-unmount first: eraseDisk otherwise blocks on volumes held by other
+    // processes (the usual cause of a format that never finishes).
+    runBounded({"unmountDisk", "force", disk.id}, 2 * 60 * 1000);
+    return runBounded({"eraseDisk", type, "GCPUSB", "GPT", disk.id}, 5 * 60 * 1000);
 }
 
 QString mountEfi(const Disk &disk) {
@@ -174,6 +207,62 @@ QString mountEfi(const Disk &disk) {
         }
     }
     return "O disco selecionado não contém uma partição EFI.";
+}
+
+// The physical whole-disk identifier of the internal startup disk (e.g.
+// "disk0"). The boot volume is a synthesized APFS device, so its number is not
+// the physical disk; resolve it through the container's physical store, exactly
+// as externalDisks() does when it protects the boot disk.
+static QString bootDiskId() {
+    QString error;
+    const auto root = dictionary(execute(diskutil, {"info", "-plist", "/"}), error);
+    if (!error.isEmpty())
+        return {};
+    auto stores = root.value("APFSPhysicalStores").toList();
+    if (stores.isEmpty() && root.contains("APFSContainerReference")) {
+        const auto containers = dictionary(execute(diskutil, {"apfs", "list", "-plist"}), error);
+        for (const auto &item : containers.value("Containers").toList()) {
+            const auto container = item.toMap();
+            if (container.value("ContainerReference") == root.value("APFSContainerReference"))
+                stores = container.value("PhysicalStores").toList();
+        }
+    }
+    if (!stores.isEmpty()) {
+        const auto fields = stores.first().toMap();
+        const QString store = fields.value("APFSPhysicalStore",
+                                           fields.value("DeviceIdentifier")).toString();
+        if (!store.isEmpty())
+            return parentDisk(store);
+    }
+    // A non-APFS startup volume (rare today): its own parent disk holds the EFI.
+    return parentDisk(root.value("DeviceIdentifier").toString());
+}
+
+QString mountSystemEfi() {
+    const QString boot = bootDiskId();
+    if (boot.isEmpty())
+        return "Não foi possível identificar o disco do sistema.";
+    return mountEfi(Disk{boot, {}, 0, {}});
+}
+
+QVariantList efiPartitionsOf(const Disk &disk);  // defined below
+
+QVariantList systemEfiPartitions() {
+    const QString boot = bootDiskId();
+    if (boot.isEmpty())
+        return {};
+    QString error;
+    const auto info = dictionary(execute(diskutil, {"info", "-plist", boot}), error);
+    const QString name = info.value("MediaName").toString();
+    QVariantList found = efiPartitionsOf(Disk{boot, name, 0, {}});
+    for (QVariant &value : found) {
+        auto part = value.toMap();
+        part.insert("system", true);
+        part.insert("drive", "/dev/" + boot);
+        part.insert("model", name.isEmpty() ? boot : name);
+        value = part;
+    }
+    return found;
 }
 
 QString hardwareReport() {
@@ -252,9 +341,9 @@ QString repairDisk(const Disk &disk) {
         targets << disk.id; // a whole-disk volume with no partition table
     QString firstError;
     for (const QString &id : targets) {
-        const auto result = runLong(diskutil, {"repairVolume", id});
-        if (!result.error.isEmpty() && firstError.isEmpty())
-            firstError = result.error;
+        const auto error = runBounded({"repairVolume", id}, 30 * 60 * 1000);
+        if (!error.isEmpty() && firstError.isEmpty())
+            firstError = error;
     }
     return firstError;
 }

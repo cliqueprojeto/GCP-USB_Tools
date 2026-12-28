@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -47,6 +48,11 @@ static bool matches(const Disk &disk, const QList<Disk> &inventory) {
 }
 
 QString validate(const Job &job, const QList<Disk> &inventory) {
+    // The only action permitted on the internal startup disk: it just mounts
+    // that disk's EFI partition (reversible) and re-derives the disk itself, so
+    // it needs no match against the external inventory and can harm nothing.
+    if (job.action == "efi-system")
+        return {};
     if (!matches(job.disk, inventory))
         return "Disco ausente ou identidade alterada. Atualize a lista.";
     if (job.action == "clone") {
@@ -266,6 +272,8 @@ static QString perform(Job job) {
         return formatExternal(job.disk, job.format);
     if (job.action == "efi")
         return mountEfi(job.disk);
+    if (job.action == "efi-system")
+        return mountSystemEfi();
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     if (job.action == "repair")
         return repairDisk(job.disk);
@@ -377,13 +385,85 @@ int helper(const QString &encoded) {
     return 0;
 }
 
+// How long the elevated helper may run before we stop waiting for it. Copy jobs
+// move an unknown amount of data, so they are never bounded; the quick metadata
+// operations are, so a stuck device can never freeze the app forever. The user
+// can always cancel sooner. Values are generous enough to absorb the time spent
+// typing the administrator password into the authorization dialog.
+static int actionTimeoutMs(const QString &action) {
+    if (action == "format" || action == "efi" || action == "efi-system")
+        return 5 * 60 * 1000;      // erase/mount: seconds in practice
+    if (action == "mac-usb")
+        return 15 * 60 * 1000;     // format + copy an EFI folder
+    if (action == "repair")
+        return 30 * 60 * 1000;     // file-system repair of a large volume
+    return 0;                      // write/clone/backup/rescue/scan: unbounded
+}
+
+#ifdef Q_OS_MACOS
+// Runs the elevated helper through osascript so macOS shows its own password
+// dialog, while staying responsive to Cancel and to a timeout. Terminating
+// osascript dismisses the dialog and ends the authorized session; the helper
+// bounds its own privileged child (see formatExternal/repairDisk) so nothing
+// started as root is left running once we stop waiting here.
+static QString runAuthorizedMac(const QString &exe, const QString &data,
+                                const std::atomic_bool &cancelled, int timeoutMs) {
+    QProcess process;
+    process.start("/usr/bin/osascript", {"-e", "on run args", "-e",
+        "do shell script (quoted form of (item 1 of args) & \" --disk-job \" & quoted form of (item 2 of args)) with administrator privileges",
+        "-e", "end run", exe, data});
+    if (!process.waitForStarted(30000))
+        return process.errorString().isEmpty()
+                   ? QStringLiteral("Não foi possível solicitar autorização.")
+                   : process.errorString();
+    QElapsedTimer timer;
+    timer.start();
+    auto stop = [&process](const QString &result) {
+        process.terminate();
+        if (!process.waitForFinished(3000))
+            process.kill();
+        process.waitForFinished(3000);
+        return result;
+    };
+    while (!process.waitForFinished(200)) {
+        if (process.state() == QProcess::NotRunning)
+            break;
+        if (cancelled.load())
+            return stop(QStringLiteral("cancelled"));
+        if (timeoutMs > 0 && timer.hasExpired(timeoutMs))
+            return stop(QStringLiteral(
+                "A operação excedeu o tempo limite. Verifique se o dispositivo "
+                "ainda está conectado e acessível e tente novamente."));
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        const QString stderrText = QString::fromUtf8(process.readAllStandardError()).trimmed();
+        if (stderrText.contains("User canceled") || stderrText.contains("-128"))
+            return QStringLiteral("Autorização cancelada.");
+        return stderrText.isEmpty()
+                   ? QStringLiteral("Operação incompleta. Confira o aviso do sistema.")
+                   : stderrText;
+    }
+    return {};
+}
+#endif
+
 QString runAuthorizedJob(const Job &job, const std::atomic_bool &cancelled,
                          const std::function<void(qint64, qint64)> &progress) {
     if (cancelled.load())
         return QStringLiteral("cancelled");
     if (progress)
         progress(0, 0);  // indeterminate: the elevated step runs as one block
+#ifdef Q_OS_MACOS
+    const QJsonObject request{{"action", job.action}, {"disk", describe(job.disk)},
+        {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}};
+    const QString data = QString::fromLatin1(
+        QJsonDocument(request).toJson(QJsonDocument::Compact).toBase64());
+    return runAuthorizedMac(QCoreApplication::applicationFilePath(), data, cancelled,
+                            actionTimeoutMs(job.action));
+#else
+    (void)actionTimeoutMs;
     return runAuthorized(job);
+#endif
 }
 
 QString runAuthorized(const Job &job) {

@@ -83,6 +83,8 @@ void DesktopBackend::applyDisks(const QList<Disk> &disks) {
             m_efiPartitions << part;
         }
     }
+    // The internal startup disk's EFI (for adding kexts to the live install).
+    m_efiPartitions << DesktopStorage::systemEfiPartitions();
     emit drivesChanged();
     // Keep the same drive selected if it is still present, else the first.
     const QVariantList shown = drives();
@@ -717,27 +719,39 @@ void DesktopBackend::openOpenCoreEfi() {
             return;
         }
     }
-    // Try to mount each listed EFI and check it.
+    // None mounted yet: mount the first listed EFI (with authorization) so the
+    // user can press this again, or pick it from the list, once it is up.
     for (const QVariant &v : m_efiPartitions) {
         if (v.toMap().value("mountpoint").toString().isEmpty()) {
-            const Disk *d = diskForPath(v.toMap().value("drive").toString());
-            if (d && DesktopStorage::mountEfi(*d).isEmpty()) {
-                refreshDrives();
-                return;
-            }
+            mountPartition(v.toMap().value("path").toString());
+            return;
         }
     }
     emit notice(tr("No OpenCore EFI was found on the drives. Mount an EFI partition and open it from the list above."));
 }
 
 void DesktopBackend::mountPartition(const QString &path) {
-    if (const Disk *d = diskForPath(drive().value("path").toString())) {
-        const QString error = DesktopStorage::mountEfi(*d);
-        if (!error.isEmpty())
-            emit notice(error);
-        refreshDrives();
+    if (m_busy)
+        return;
+    for (const QVariant &value : m_efiPartitions) {
+        const QVariantMap part = value.toMap();
+        if (part.value("path").toString() != path)
+            continue;
+        DesktopStorage::Job job;
+        if (part.value("system").toBool()) {
+            job.action = "efi-system";  // the helper re-derives the boot disk
+        } else {
+            const Disk *d = diskForPath(part.value("drive").toString());
+            if (!d)
+                return;
+            job.action = "efi";
+            job.disk = *d;
+        }
+        runJob("efi", "efi", [job](const std::atomic_bool &c, auto progress) {
+            return DesktopStorage::runAuthorizedJob(job, c, progress);
+        });
+        return;
     }
-    Q_UNUSED(path)
 }
 
 void DesktopBackend::mountAndOpen(const QString &path) { mountPartition(path); }
