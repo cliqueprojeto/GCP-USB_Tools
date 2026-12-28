@@ -57,7 +57,7 @@ ColumnLayout {
                 AppIcon {
                     name: "chip"
                     color: partRow.modelData.mountpoint ? theme.accent : (theme.colors.muted || theme.foreground)
-                    Layout.preferredWidth: 22
+                    Layout.preferredWidth: 3702
                     Layout.preferredHeight: 22
                 }
                 ColumnLayout {
@@ -169,6 +169,11 @@ ColumnLayout {
         modal: true
         focus: true
         padding: 22
+        background: Rectangle {
+            color: theme.background
+            radius: theme.radius
+            border.color: theme.accent
+        }
         ColumnLayout {
             width: restoreDialog.availableWidth
             spacing: 16
@@ -217,16 +222,18 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
+    GridLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: page.open
-        spacing: 14
+        columns: page.width < 850 ? 1 : 2
+        columnSpacing: 14
+        rowSpacing: 14
 
         PanelCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredWidth: 3
+            Layout.preferredWidth: 500
             title: qsTr("Kexts, in load order")
             subtitle: efi.efi
 
@@ -258,7 +265,7 @@ ColumnLayout {
                             text: (kextRow.index + 1) + "."
                             color: theme.colors.muted || theme.foreground
                             font.pixelSize: 12
-                            Layout.preferredWidth: 26
+                            Layout.preferredWidth: 3706
                         }
                         Label {
                             Layout.fillWidth: true
@@ -317,14 +324,14 @@ ColumnLayout {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredWidth: 2
+            Layout.preferredWidth: 370
             spacing: 14
 
             PanelCard {
                 Layout.fillWidth: true
                 title: qsTr("Boot")
                 subtitle: efi.product ? qsTr("SMBIOS: %1").arg(efi.product) : ""
-                Label { text: qsTr("Boot arguments (boot-args)") }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("Boot arguments (boot-args)") }
                 RowLayout {
                     Layout.fillWidth: true
                     TextField {
