@@ -610,7 +610,17 @@ void DesktopBackend::surfaceScan() {
 }
 
 void DesktopBackend::installTools() {
-    emit notice(tr("Install the recovery tools with your system's package manager."));
+#if defined(Q_OS_MACOS)
+    emit notice(tr("Install the recovery tools with Homebrew: open Terminal and run  "
+                   "brew install testdisk john-jumbo  (TestDisk/PhotoRec recover files, "
+                   "John recovers passwords). Get Homebrew first at brew.sh if you don't have it."));
+#elif defined(Q_OS_WIN)
+    emit notice(tr("Install the recovery tools from testdisk.org (TestDisk/PhotoRec) and "
+                   "openwall.com/john (John the Ripper), then add them to your PATH."));
+#else
+    emit notice(tr("Install the recovery tools with your system's package manager (the "
+                   "“testdisk” and “john” packages)."));
+#endif
 }
 
 // ---- images (mount / extract) ------------------------------------------
