@@ -51,6 +51,28 @@ static QString testDisk() {
             .arg(type, bus, model).arg(size).arg(whole)
             .arg(fields.value("DeviceIdentifier").toString()).arg(ram);
     disk.id = device.mid(5);
+    if (QCoreApplication::arguments().contains("--format-only")) {
+        const auto error = formatMac(Job{"format", disk, {}, "BACKUP", "exFAT", "GPT"});
+        if (!error.isEmpty())
+            return error;
+        const auto after = execute("/usr/sbin/diskutil", {"list", "-plist", device});
+        const auto records = Plist::parse(after.output).toMap().value("AllDisksAndPartitions").toList();
+        for (const auto &item : records) {
+            const auto record = item.toMap();
+            if (record.value("DeviceIdentifier") != disk.id || record.value("Content") != "GUID_partition_scheme")
+                continue;
+            for (const auto &partition : record.value("Partitions").toList()) {
+                const auto id = partition.toMap().value("DeviceIdentifier").toString();
+                if (!id.startsWith(disk.id + "s"))
+                    continue;
+                const auto detail = execute("/usr/sbin/diskutil", {"info", "-plist", id});
+                const auto data = Plist::parse(detail.output).toMap();
+                if (data.value("VolumeName") == "BACKUP" && data.value("FilesystemType").toString().toLower() == "exfat")
+                    return {};
+            }
+        }
+        return "Missing GPT/exFAT BACKUP volume on disposable RAM disk";
+    }
 #elif defined(Q_OS_WIN)
     QTemporaryDir temp;
     if (!temp.isValid())

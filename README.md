@@ -18,6 +18,13 @@
 
 Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um pendrive que parou de montar — e até preparar a instalação do macOS num PC (Hackintosh). O aplicativo filtra o disco do sistema na seleção do destino. Confira a unidade escolhida antes de gravar.
 
+## 1.3.1 em teste
+
+- **Formatar no Mac** · O aplicativo confere a identidade do disco na sessão do usuário, protege o disco de inicialização e solicita uma única formatação ao diskutil. A verificação ignora os detalhes de outros discos externos.
+- **EFI e Kexts** · O atalho do OpenCore prioriza a EFI do sistema. No Mac, a autorização abrange só a montagem ou desmontagem da partição EFI identificada. O Finder abre a pasta sem esperar uma nova busca por todos os discos.
+- **Fazer backup da EFI** · Abra a EFI do OpenCore. Escolha uma pasta em outra unidade e guarde a pasta Backup-EFI inteira, incluindo SHA256.json. Ela pode conter identificadores privados do computador.
+- **Restaurar EFI** · Abra a EFI de destino e selecione uma pasta Backup-EFI confiável do mesmo computador. Confirme os caminhos. A restauração verifica os arquivos e requer OC/config.plist e OC/OpenCore.efi. A pasta anterior fica ao lado da nova, com nome EFI-anterior e data. Mantenha espaço livre para as duas cópias e uma mídia de recuperação. Não interrompa a operação.
+
 ## 1.3.0 em teste
 
 - **Mac** · Em **Formatar**, escolha GPT ou MBR, FAT32 ou exFAT e um nome de até 11 caracteres sem acentos. Se a unidade estiver ocupada, feche os arquivos e tente novamente.

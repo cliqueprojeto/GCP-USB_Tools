@@ -8,6 +8,79 @@ using namespace DesktopStorage;
 class StorageTests : public QObject {
     Q_OBJECT
 private slots:
+    void cruzerBladeFormat() {
+        Job job{"format", Disk{"disk6", "Cruzer Blade", 31300000000LL, {}, "registry6"}, {}, "BACKUP", "exFAT", "GPT"};
+        QStringList erase;
+        int calls = 0;
+        QString startup = "disk1s1";
+        bool timeout = false;
+        Command run = [&](const QString &, const QStringList &args) -> Result {
+            QVariantMap map;
+            if (args.last() == "/")
+                map = {{"DeviceIdentifier", startup}};
+            else if (args.first() == "list")
+                map = {{"AllDisksAndPartitions", QVariantList{QVariantMap{{"DeviceIdentifier", "disk5"}},
+                                                              QVariantMap{{"DeviceIdentifier", "disk6"}}}}};
+            else if (args.first() == "eraseDisk") {
+                ++calls;
+                erase = args;
+                return {};
+            } else if (args.last() == "disk6" && !timeout)
+                map = {{"DeviceIdentifier", "disk6"}, {"MediaName", "Cruzer Blade"},
+                       {"TotalSize", 31300000000LL}, {"VirtualOrPhysical", "Physical"},
+                       {"WholeDisk", true}, {"Internal", false}};
+            else
+                return {{}, "timeout"};
+            return {Plist::serialize(map), {}};
+        };
+        auto identity = [](const QString &) { return QString("registry6"); };
+        std::atomic_bool cancelled{false};
+        QVERIFY(formatSelectedMac(job, cancelled, run, identity).isEmpty());
+        QCOMPARE(erase, QStringList({"eraseDisk", "ExFAT", "BACKUP", "GPT", "/dev/disk6"}));
+        cancelled = true;
+        QCOMPARE(formatSelectedMac(job, cancelled, run, identity), "cancelled");
+        cancelled = false;
+        int checks = 0;
+        QVERIFY(!formatSelectedMac(job, cancelled, run, [&](const QString &) {
+            return ++checks == 1 ? QString("registry6") : QString("swapped");
+        }).isEmpty());
+        timeout = true;
+        QVERIFY(formatSelectedMac(job, cancelled, run, identity).contains("timeout"));
+        timeout = false;
+        startup = "disk6s2";
+        QVERIFY(!formatSelectedMac(job, cancelled, run, identity).isEmpty());
+        QCOMPARE(calls, 1);
+    }
+
+    void systemEfiWithoutExternalScan() {
+        Job job{"efi-system", {}, {}, "/dev/disk1s1"};
+        QStringList prompts;
+        const Command run = [&](const QString &tool, const QStringList &args) -> Result {
+            if (tool == "/usr/bin/osascript") {
+                prompts << args.last();
+                return {};
+            }
+            QVariantMap map;
+            if (args.last() == "/")
+                map = {{"DeviceIdentifier", "disk3s1s1"}, {"FilesystemType", "apfs"},
+                       {"APFSPhysicalStores", QVariantList{QVariantMap{{"APFSPhysicalStore", "disk1s2"}}}}};
+            else if (args == QStringList{"list", "-plist", "disk1"}) {
+                const QVariantList parts{QVariantMap{{"DeviceIdentifier", "disk1s1"}, {"Content", "EFI"}}};
+                map = {{"AllDisksAndPartitions", QVariantList{QVariantMap{{"Partitions", parts}}}}};
+            } else
+                return {{}, "unexpected command"};
+            return {Plist::serialize(map), {}};
+        };
+        std::atomic_bool cancelled{false};
+        QVERIFY(efiInUserSession(job, cancelled, run).isEmpty());
+        QCOMPARE(prompts.first(), "do shell script \"/usr/sbin/diskutil mount /dev/disk1s1\" with administrator privileges");
+        job.file = "/dev/disk1s2";
+        QVERIFY(!efiInUserSession(job, cancelled, run).isEmpty());
+        job.file = "/dev/disk1s1; echo";
+        QVERIFY(!efiInUserSession(job, cancelled, run).isEmpty());
+        QCOMPARE(prompts.size(), 1);
+    }
+
     void formatArguments() {
         Job job{"format", Disk{"disk7"}, {}, "Meu USB", "FAT32", "MBR"};
         QCOMPARE(macEraseArguments(job), QStringList({"eraseDisk", "MS-DOS FAT32", "MEU USB", "MBR", "/dev/disk7"}));

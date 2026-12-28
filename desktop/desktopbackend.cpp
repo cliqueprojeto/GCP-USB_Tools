@@ -799,6 +799,20 @@ void DesktopBackend::extractTo(const QString &folder) {
 // ---- EFI ----------------------------------------------------------------
 
 void DesktopBackend::openOpenCoreEfi() {
+    for (const auto &entry : m_efiPartitions) {
+        const auto part = entry.toMap();
+        if (!part.value("system").toBool())
+            continue;
+        const auto mount = part.value("mountpoint").toString();
+        if (mount.isEmpty()) {
+            mountPartition(part.value("path").toString());
+            return;
+        }
+        if (!OpenCore::resolveEfi(mount).isEmpty()) {
+            emit efiMounted(mount);
+            return;
+        }
+    }
     for (const QVariant &v : m_efiPartitions) {
         const QString mount = v.toMap().value("mountpoint").toString();
         if (!mount.isEmpty() && !OpenCore::resolveEfi(mount).isEmpty()) {
@@ -806,8 +820,7 @@ void DesktopBackend::openOpenCoreEfi() {
             return;
         }
     }
-    // None mounted yet: mount the first listed EFI (with authorization) so the
-    // user can press this again, or pick it from the list, once it is up.
+    // Fall back to an external EFI when no system EFI is available.
     for (const QVariant &v : m_efiPartitions) {
         if (v.toMap().value("mountpoint").toString().isEmpty()) {
             mountPartition(v.toMap().value("path").toString());
@@ -835,12 +848,28 @@ void DesktopBackend::mountPartition(const QString &path) {
             job.action = "efi";
             job.disk = *d;
         }
+#ifdef Q_OS_MACOS
+        // A slow, unrelated external drive must not delay opening the mounted EFI.
+        auto mount = std::make_shared<QString>();
+        runJob("efi", "efi", [job, mount](const std::atomic_bool &c, auto progress) {
+            const auto error = DesktopStorage::runAuthorizedJob(job, c, progress);
+            return error.isEmpty() ? DesktopStorage::mountedMacEfi(job.file, *mount) : error;
+        }, [this, mount] {
+            if (m_outcome != Succeeded)
+                return;
+            const auto folder = QDir(*mount).filePath("EFI");
+            openFolder(QDir(folder).exists() ? folder : *mount);
+            if (!OpenCore::resolveEfi(*mount).isEmpty())
+                emit efiMounted(*mount);
+        });
+#else
         runJob("efi", "efi", [job](const std::atomic_bool &c, auto progress) {
             return DesktopStorage::runAuthorizedJob(job, c, progress);
         }, [this, path] {
             if (m_outcome == Succeeded)
                 m_openAfterRefresh = path;
         });
+#endif
         return;
     }
 }

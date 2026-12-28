@@ -8,7 +8,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: page
     spacing: 14
-    readonly property bool typing: bootArgsField.activeFocus
+    readonly property bool typing: bootArgsField.activeFocus || restoreDialog.opened
     readonly property bool open: efi.efi !== ""
 
     PanelCard {
@@ -104,8 +104,9 @@ ColumnLayout {
                 }
             }
         }
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
+            columns: page.width < 730 ? 1 : 3
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Opens the OpenCore EFI on the internal disk automatically — to add a kext (e.g. the AMD iGPU driver).")
@@ -124,6 +125,76 @@ ColumnLayout {
                 text: qsTr("Open the OpenCore EFI")
                 iconName: "chip"
                 onClicked: backend.openOpenCoreEfi()
+            }
+        }
+    }
+
+    PanelCard {
+        Layout.fillWidth: true
+        visible: page.open
+        title: qsTr("Full EFI backup")
+        subtitle: efi.efi
+        GridLayout {
+            Layout.fillWidth: true
+            enabled: !backend.busy
+            columns: page.width < 560 ? 1 : 2
+            QuietButton {
+                text: qsTr("Back up EFI…")
+                iconName: "backup"
+                onClicked: efi.chooseSnapshot(false)
+            }
+            QuietButton {
+                text: qsTr("Restore EFI…")
+                iconName: "folder"
+                onClicked: efi.chooseSnapshot(true)
+            }
+        }
+    }
+
+    Connections {
+        target: efi
+        function onConfirmRestore(backup, destination) {
+            restoreDialog.backup = backup
+            restoreDialog.destination = destination
+            restoreDialog.open()
+        }
+    }
+    Popup {
+        id: restoreDialog
+        property string backup
+        property string destination
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(500, parent.width - 40)
+        modal: true
+        focus: true
+        padding: 22
+        ColumnLayout {
+            width: restoreDialog.availableWidth
+            spacing: 16
+            Label {
+                text: qsTr("Restore the entire EFI?")
+                font.bold: true
+                font.pixelSize: 18
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: qsTr("Backup: %1\nDestination: %2\n\nUse only a trusted backup for this computer. The current EFI will be kept alongside it.").arg(restoreDialog.backup).arg(restoreDialog.destination)
+            }
+            RowLayout {
+                Item { Layout.fillWidth: true }
+                QuietButton { text: qsTr("Cancel"); onClicked: restoreDialog.close() }
+                AccentButton {
+                    text: qsTr("Restore EFI")
+                    danger: true
+                    enabled: !backend.busy
+                    onClicked: {
+                        restoreDialog.close()
+                        efi.confirmSnapshot(restoreDialog.backup, restoreDialog.destination)
+                    }
+                }
             }
         }
     }

@@ -1,4 +1,6 @@
 #include "efimanager.h"
+#include "efisnapshot.h"
+#include <QStorageInfo>
 
 #include <QDir>
 #include <QFileInfo>
@@ -87,8 +89,42 @@ void EfiManager::chooseKext() {
     m_picker->pick(request);
 }
 
+void EfiManager::chooseSnapshot(bool restore) {
+    if (!m_picker || m_efi.isEmpty())
+        return;
+    m_snapshotTarget = m_efi;
+    m_snapshotDevice = QStorageInfo(m_efi).device();
+    FilePicker::Request request;
+    request.purpose = restore ? "restoreEfi" : "saveEfi";
+    request.title = restore ? tr("Select a Backup-EFI folder") : tr("Choose where to save the full EFI");
+    request.directory = true;
+    request.startFolder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    m_picker->pick(request);
+}
+
+void EfiManager::confirmSnapshot(const QString &backup, const QString &target) {
+    if (target.isEmpty() || target != m_efi || target != m_snapshotTarget
+        || m_snapshotDevice.isEmpty() || QStorageInfo(target).device() != m_snapshotDevice) {
+        report(false, {}, tr("The destination changed. Reopen the EFI."));
+        return;
+    }
+    m_snapshotTarget.clear();
+    const auto result = EfiSnapshot::restore(backup, target);
+    reload();
+    report(result.error.isEmpty(), tr("EFI restored. Previous folder: %1").arg(result.path), result.error);
+}
+
 void EfiManager::picked(const QString &purpose, const QUrl &url) {
-    if (purpose == "efiFolder")
+    if (purpose == "saveEfi" || purpose == "restoreEfi") {
+        if (url.toLocalFile().isEmpty() || m_efi.isEmpty() || m_efi != m_snapshotTarget)
+            return;
+        if (purpose == "restoreEfi") {
+            emit confirmRestore(url.toLocalFile(), m_efi);
+        } else {
+            const auto result = EfiSnapshot::save(m_efi, url.toLocalFile());
+            report(result.error.isEmpty(), tr("Verified backup: %1").arg(result.path), result.error);
+        }
+    } else if (purpose == "efiFolder")
         open(url.toLocalFile());
     else if (purpose == "kext")
         addKext(url.toLocalFile());

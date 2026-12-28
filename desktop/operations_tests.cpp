@@ -1,3 +1,4 @@
+#include "efisnapshot.h"
 #include "operations.h"
 #include "opencore.h"
 #include "plist.h"
@@ -120,6 +121,18 @@ private slots:
         QCOMPARE(OpenCore::bootArgs(root), "-v");
         QVERIFY(OpenCore::restoreBackup(root, OpenCore::backups(root).first(), &error));
         QVERIFY(OpenCore::bootArgs(root).isEmpty());
+        QFile loader(root + "/OC/OpenCore.efi");
+        QVERIFY(loader.open(QIODevice::WriteOnly));
+        loader.write("test");
+        loader.close();
+        QTemporaryDir dest;
+        const auto saved = EfiSnapshot::save(root, dest.path());
+        QVERIFY2(saved.error.isEmpty(), qPrintable(saved.error));
+        QVERIFY(OpenCore::setBootArgs(root, "-v", &error));
+        const auto restored = EfiSnapshot::restore(saved.path, root);
+        QVERIFY2(restored.error.isEmpty(), qPrintable(restored.error));
+        QVERIFY(OpenCore::bootArgs(root).isEmpty());
+        QCOMPARE(OpenCore::bootArgs(restored.path), "-v");
     }
 };
 QTEST_GUILESS_MAIN(OperationsTests)

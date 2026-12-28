@@ -34,7 +34,24 @@ static QString parentDisk(const QString &device) {
     return pattern.match(device).captured(1);
 }
 
-QList<Disk> externalDisks(QString &error, const Command &run) {
+static QString registryIdentity(const QString &id) {
+    QString identityText;
+#ifdef Q_OS_MACOS
+    // The registry entry changes when a device is unplugged and its BSD name reused.
+    auto media = IOServiceGetMatchingService(kIOMainPortDefault,
+        IOBSDNameMatching(kIOMainPortDefault, 0, id.toUtf8().constData()));
+    if (media) {
+        uint64_t identity = 0;
+        if (IORegistryEntryGetRegistryEntryID(media, &identity) == KERN_SUCCESS)
+            identityText = QString::number(identity);
+        IOObjectRelease(media);
+    }
+#endif
+    return identityText;
+}
+
+static QList<Disk> inventory(QString &error, const Command &run, const QString &target,
+                             const std::function<QString(const QString &)> &identityOf) {
     const auto root = dictionary(run(diskutil, {"info", "-plist", "/"}), error);
     if (!error.isEmpty())
         return {};
@@ -71,7 +88,8 @@ QList<Disk> externalDisks(QString &error, const Command &run) {
     for (const auto &entry : list.value("AllDisksAndPartitions").toList()) {
         const auto record = entry.toMap();
         const QString id = record.value("DeviceIdentifier").toString();
-        if (id.isEmpty() || parentDisk(id) != id || protectedDisks.contains(id))
+        if (id.isEmpty() || parentDisk(id) != id || protectedDisks.contains(id)
+            || (!target.isEmpty() && id != target))
             continue;
         const auto info = dictionary(run(diskutil, {"info", "-plist", id}), error);
         if (!error.isEmpty())
@@ -82,17 +100,7 @@ QList<Disk> externalDisks(QString &error, const Command &run) {
             || !whole || info.value("VirtualOrPhysical") != "Physical")
             continue;
         Disk disk{id, info.value("MediaName").toString(), info.value("TotalSize", info.value("Size")).toLongLong(), {}};
-#ifdef Q_OS_MACOS
-        // The registry entry changes when a device is unplugged and its BSD name reused.
-        auto media = IOServiceGetMatchingService(kIOMainPortDefault,
-            IOBSDNameMatching(kIOMainPortDefault, 0, id.toUtf8().constData()));
-        if (media) {
-            uint64_t identity = 0;
-            if (IORegistryEntryGetRegistryEntryID(media, &identity) == KERN_SUCCESS)
-                disk.uniqueId = QString::number(identity);
-            IOObjectRelease(media);
-        }
-#endif
+        disk.uniqueId = identityOf(id);
         if (disk.size <= 0)
             continue;
         for (const auto &part : record.value("Partitions").toList()) {
@@ -103,6 +111,10 @@ QList<Disk> externalDisks(QString &error, const Command &run) {
         disks << disk;
     }
     return disks;
+}
+
+QList<Disk> externalDisks(QString &error, const Command &run) {
+    return inventory(error, run, {}, registryIdentity);
 }
 
 QString eject(const Disk &disk, const Command &run) {
@@ -159,6 +171,7 @@ QString nativePath(const Disk &disk) {
 // so the helper exits and the authorization session ends cleanly.
 static QString runBoundedProgram(const QString &program, const QStringList &args, int timeoutMs) {
     QProcess process;
+    process.setStandardInputFile(QProcess::nullDevice());
     process.start(program, args);
     if (!process.waitForStarted(30000))
         return process.errorString().isEmpty() ? QStringLiteral("diskutil não respondeu.")
@@ -169,8 +182,8 @@ static QString runBoundedProgram(const QString &program, const QStringList &args
             process.kill();
         process.waitForFinished(3000);
         return QStringLiteral(
-            "O dispositivo não respondeu a tempo. Desconecte e reconecte o "
-            "dispositivo e tente novamente.");
+            "Tempo esgotado em %1. Confira o estado do disco no Utilitário de Disco "
+            "antes de tentar novamente.").arg(args.value(0));
     }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
         QString error = QString::fromUtf8(process.readAllStandardError()).trimmed();
@@ -202,13 +215,40 @@ QStringList macEraseArguments(const Job &job) {
             label, scheme, "/dev/" + job.disk.id};
 }
 
+// Keep Disk Arbitration in the logged-in user's session. diskutil eraseDisk
+// unmounts the target itself. Never replay an erase after a timeout or error.
+QString formatSelectedMac(const Job &job, const std::atomic_bool &cancelled,
+                          const Command &run, const std::function<QString(const QString &)> &identityOf) {
+    const auto args = macEraseArguments(job);
+    if (job.action != "format" || args.isEmpty())
+        return "Confira o formato e o nome do volume (até 11 letras sem acentos, números, espaço, - ou _).";
+    QString error;
+    const auto disks = inventory(error, run, job.disk.id, identityOf);
+    if (!error.isEmpty())
+        return "Verificação antes de formatar: " + error;
+    error = validate(job, disks);
+    if (!error.isEmpty())
+        return error;
+    if (cancelled.load())
+        return "cancelled";
+    if (identityOf(job.disk.id) != job.disk.uniqueId)
+        return "O disco mudou. Atualize a lista.";
+    error = run(diskutil, args).error;
+    return error.isEmpty() ? QString() : "Formatação de " + job.disk.id + ": " + error;
+}
+
+QString formatInUserSession(const Job &job, const std::atomic_bool &cancelled) {
+    return formatSelectedMac(job, cancelled, [](const QString &program, const QStringList &args) -> Result {
+        if (args.first() == "eraseDisk")
+            return {{}, runBounded(args, 5 * 60 * 1000)};
+        return execute(program, args);
+    }, registryIdentity);
+}
+
 QString formatMac(const Job &job) {
     const auto args = macEraseArguments(job);
     if (args.isEmpty())
         return "Confira o formato e o nome do volume (até 11 letras sem acentos, números, espaço, - ou _).";
-    const auto error = prepareDisk(job.disk);
-    if (!error.isEmpty())
-        return "Feche os arquivos abertos no pendrive e tente novamente. " + error;
     return runBounded(args, 5 * 60 * 1000);
 }
 
@@ -242,14 +282,14 @@ QString changeMacEfi(const Disk &disk, const QString &path, bool mount, const Co
 // "disk0"). The boot volume is a synthesized APFS device, so its number is not
 // the physical disk; resolve it through the container's physical store, exactly
 // as externalDisks() does when it protects the boot disk.
-static QString bootDiskId() {
+static QString bootDiskId(const Command &run = execute) {
     QString error;
-    const auto root = dictionary(execute(diskutil, {"info", "-plist", "/"}), error);
+    const auto root = dictionary(run(diskutil, {"info", "-plist", "/"}), error);
     if (!error.isEmpty())
         return {};
     auto stores = root.value("APFSPhysicalStores").toList();
     if (stores.isEmpty() && root.contains("APFSContainerReference")) {
-        const auto containers = dictionary(execute(diskutil, {"apfs", "list", "-plist"}), error);
+        const auto containers = dictionary(run(diskutil, {"apfs", "list", "-plist"}), error);
         for (const auto &item : containers.value("Containers").toList()) {
             const auto container = item.toMap();
             if (container.value("ContainerReference") == root.value("APFSContainerReference"))
@@ -263,8 +303,61 @@ static QString bootDiskId() {
         if (!store.isEmpty())
             return parentDisk(store);
     }
+    if (root.contains("APFSContainerReference") || root.value("FilesystemType").toString().toLower() == "apfs")
+        return {};
     // A non-APFS startup volume (rare today): its own parent disk holds the EFI.
     return parentDisk(root.value("DeviceIdentifier").toString());
+}
+
+// Never start a second copy of the GUI as root to enumerate disks.
+// Only a validated disk slice and one of two fixed verbs reach osascript.
+QString efiInUserSession(const Job &job, const std::atomic_bool &cancelled, const Command &query) {
+    const bool system = job.action == "efi-system";
+    if ((!system && job.action != "efi" && job.action != "efi-unmount")
+        || !QRegularExpression("^/dev/disk[0-9]+s[0-9]+$").match(job.file).hasMatch())
+        return "Partição EFI inválida.";
+    Disk disk = job.disk;
+    if (system) {
+        disk.id = bootDiskId(query);
+        if (disk.id.isEmpty())
+            return "Não foi possível identificar o disco do sistema.";
+    } else {
+        QString error;
+        const auto disks = inventory(error, query, disk.id, registryIdentity);
+        if (!error.isEmpty())
+            return error;
+        error = validate(job, disks);
+        if (!error.isEmpty())
+            return error;
+    }
+    return changeMacEfi(disk, job.file, job.action != "efi-unmount",
+        [&](const QString &program, const QStringList &args) -> Result {
+            if (args.first() == "list")
+                return query(program, args);
+            if (cancelled.load())
+                return {{}, "cancelled"};
+            if (!system && registryIdentity(disk.id) != disk.uniqueId)
+                return {{}, "O disco mudou. Atualize a lista."};
+            const auto script = QString("do shell script \"/usr/sbin/diskutil %1 /dev/%2\" with administrator privileges")
+                                    .arg(args.first(), args.last());
+            return query("/usr/bin/osascript", {"-e", script});
+        });
+}
+
+QString mountedMacEfi(const QString &path, QString &mount) {
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        QString error;
+        const auto info = dictionary(execute(diskutil, {"info", "-plist", path}), error);
+        if (!error.isEmpty())
+            return error;
+        if ("/dev/" + info.value("DeviceIdentifier").toString() != path)
+            return "O identificador da EFI mudou.";
+        mount = info.value("MountPoint").toString();
+        if (mount.startsWith("/Volumes/") && QDir(mount).exists())
+            return {};
+        QThread::msleep(250);
+    }
+    return "O sistema não informou onde a EFI foi montada. Atualize a lista.";
 }
 
 QString mountSystemEfi() { return mountSystemEfi({}); }
@@ -511,7 +604,7 @@ QString createWindowsUsb(const Disk &disk, const QString &iso, const QString &op
                "(no Terminal: brew install wimlib) para dividi-la e caber em FAT32, e tente de novo.";
     }
 
-    // Erase the stick FAT32/GPT (formatExternal unmounts first).
+    // eraseDisk unmounts and repartitions the stick as FAT32/GPT.
     error = formatExternal(disk, "FAT32");
     if (!error.isEmpty()) {
         release();

@@ -4,7 +4,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent Qml Quick Quick
 add_library(mac_storage STATIC storage.cpp ../desktop/storage.cpp ../src/imageinfo.cpp
     ../src/imagetools.cpp
     ../desktop/operations.cpp ../src/plist.cpp ../src/opencore.cpp
-    ../src/efibuild.cpp ../src/hackmatch.cpp ../src/updater.cpp ../src/efimanager.cpp
+    ../src/efibuild.cpp ../src/hackmatch.cpp ../src/updater.cpp ../src/efimanager.cpp ../src/efisnapshot.cpp
     ../src/macosdownload.cpp ../src/osdetect.cpp ../src/passwordtools.cpp
     ../src/unattend.cpp ../src/filepicker.h)
 target_include_directories(mac_storage PUBLIC ../desktop ../src)
@@ -29,8 +29,8 @@ set_target_properties(gcp-usb-tools PROPERTIES
     MACOSX_BUNDLE_ICON_FILE "gcp-usb-tools.icns"
     MACOSX_BUNDLE_GUI_IDENTIFIER "br.com.gestaoculturalpro.gcp-usb-tools"
     MACOSX_BUNDLE_COPYRIGHT "Bruno Albertini | Gestão Cultural Pro"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.3.0"
-    MACOSX_BUNDLE_BUNDLE_VERSION "1.3.0")
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.3.1"
+    MACOSX_BUNDLE_BUNDLE_VERSION "1.3.1")
 
 add_executable(mac_storage_tests storage_tests.cpp)
 target_link_libraries(mac_storage_tests PRIVATE mac_storage Qt6::Test)
@@ -42,3 +42,7 @@ add_test(NAME operations_tests COMMAND operations_tests)
 
 add_executable(virtual_disk_test ../desktop/virtual_disk_test.cpp)
 target_link_libraries(virtual_disk_test PRIVATE mac_storage)
+
+if(APPLE)
+    add_test(NAME user_session_format COMMAND virtual_disk_test --format-only)
+endif()

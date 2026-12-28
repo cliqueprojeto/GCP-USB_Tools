@@ -1,3 +1,4 @@
+#include "efisnapshot.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -529,6 +530,34 @@ private slots:
             kinds << problem.toMap().value("kind").toString();
         QVERIFY(kinds.contains("missing-kext"));
         QVERIFY(kinds.contains("missing-acpi"));
+    }
+
+    void fullEfiRoundTrip() {
+        QTemporaryDir dir;
+        const QString efi = makeEfi(dir.path());
+        QVERIFY(write(efi + "/OC/OpenCore.efi", "loader"));
+        QVERIFY(write(efi + "/.hidden", "hidden"));
+        QVERIFY(QDir().mkpath(efi + "/Microsoft/Boot"));
+        QVERIFY(write(efi + "/Microsoft/Boot/bootmgfw.efi", "windows"));
+        QTemporaryDir backups;
+        QVERIFY(!EfiSnapshot::save(efi, efi + "/OC").error.isEmpty());
+        const auto saved = EfiSnapshot::save(efi, backups.path());
+        QVERIFY2(saved.error.isEmpty(), qPrintable(saved.error));
+        QVERIFY(write(efi + "/after.txt", "new"));
+        const auto restored = EfiSnapshot::restore(saved.path, efi);
+        QVERIFY2(restored.error.isEmpty(), qPrintable(restored.error));
+        QVERIFY(QFileInfo::exists(restored.path + "/after.txt"));
+        QVERIFY(!QFileInfo::exists(efi + "/after.txt"));
+        QVERIFY(QFileInfo::exists(efi + "/.hidden"));
+        QVERIFY(QFileInfo::exists(efi + "/Microsoft/Boot/bootmgfw.efi"));
+        QCOMPARE(OpenCore::kexts(efi, nullptr).size(), 2);
+        QVERIFY(write(saved.path + "/EFI/OC/OpenCore.efi", "tampered"));
+        QVERIFY(!EfiSnapshot::restore(saved.path, efi).error.isEmpty());
+        QFile loader(efi + "/OC/OpenCore.efi");
+        QVERIFY(loader.open(QIODevice::ReadOnly));
+        QCOMPARE(loader.readAll(), QByteArray("loader"));
+        QVERIFY(QFile::link(efi + "/OC/OpenCore.efi", efi + "/alias"));
+        QVERIFY(!EfiSnapshot::save(efi, backups.path()).error.isEmpty());
     }
 
     void efiManagerReportsInPlainWords() {

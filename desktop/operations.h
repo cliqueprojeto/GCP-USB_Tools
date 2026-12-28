@@ -34,6 +34,11 @@ QString hardwareReport();
 QString formatExternal(const Disk &disk, const QString &format);
 QStringList macEraseArguments(const Job &job);
 QString formatMac(const Job &job);
+QString mountedMacEfi(const QString &path, QString &mount);
+QString efiInUserSession(const Job &job, const std::atomic_bool &cancelled, const Command &query);
+QString formatInUserSession(const Job &job, const std::atomic_bool &cancelled);
+QString formatSelectedMac(const Job &job, const std::atomic_bool &cancelled,
+                          const Command &run, const std::function<QString(const QString &)> &identityOf);
 QString installMac(const Job &job);
 QString changeMacEfi(const Disk &disk, const QString &path, bool mount, const Command &run = execute);
 QString mountEfi(const Disk &disk);

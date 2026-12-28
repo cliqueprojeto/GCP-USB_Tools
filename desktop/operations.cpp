@@ -499,6 +499,14 @@ QString runAuthorizedJob(const Job &job, const std::atomic_bool &cancelled,
     if (progress)
         progress(0, 0);  // indeterminate: the elevated step runs as one block
 #ifdef Q_OS_MACOS
+    if (job.action == "format")
+        return formatInUserSession(job, cancelled);
+    if (job.action == "efi" || job.action == "efi-system" || job.action == "efi-unmount")
+        return efiInUserSession(job, cancelled, [](const QString &program, const QStringList &args) {
+            if (program == "/usr/bin/osascript")
+                return executeTimed(program, args, 120000);
+            return execute(program, args);
+        });
     const QJsonObject request{{"action", job.action}, {"disk", describe(job.disk)},
         {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}, {"options", job.options}};
     const QString data = QString::fromLatin1(
