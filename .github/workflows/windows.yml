@@ -37,11 +37,14 @@ jobs:
         run: |
           New-Item -ItemType Directory build/stage
           Copy-Item build/windows/Release/gcp-usb-tools.exe build/stage/
-          windeployqt --release --no-translations --qmldir src --no-system-d3d-compiler build/stage/gcp-usb-tools.exe
+          windeployqt --release --no-translations --qmldir src build/stage/gcp-usb-tools.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows/setup.iss
       - name: Verify installation and startup
         run: |
+          # The CI runner is headless (no GPU), so render Qt Quick in software;
+          # real users with a GPU use hardware acceleration as normal.
+          $env:QT_QUICK_BACKEND = 'software'
           $installer = 'dist/GCP-USB-TOOLS-Windows-x64-Setup.exe'
           $install = Start-Process $installer -ArgumentList '/VERYSILENT','/NORESTART' -Wait -PassThru
           if ($install.ExitCode) { exit $install.ExitCode }
@@ -52,6 +55,7 @@ jobs:
           if (!$app.WaitForExit(15000) -or $app.ExitCode) { throw 'Application failed' }
       - name: Verify in-place upgrade and automatic restart
         run: |
+          $env:QT_QUICK_BACKEND = 'software'
           $installer = 'dist/GCP-USB-TOOLS-Windows-x64-Setup.exe'
           $upgrade = Start-Process $installer -ArgumentList '/VERYSILENT','/NORESTART','/GCPUPDATE=1' -PassThru
           if (!$upgrade.WaitForExit(60000)) { throw 'Installer timeout' }
