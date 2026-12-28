@@ -353,15 +353,15 @@ void DesktopBackend::picked(const QString &purpose, const QUrl &url) {
     if (purpose == "image")
         setImagePath(path);
     else if (purpose == "backup")
-        runJob("backup", "read", [this, path](const std::atomic_bool &c, auto progress) {
-            return DesktopStorage::runAuthorizedJob(buildJob("backup", path), c, progress); });
+        runJob("backup", "read", [job = buildJob("backup", path)](const std::atomic_bool &c, auto progress) {
+            return DesktopStorage::runAuthorizedJob(job, c, progress); });
     else if (purpose.startsWith("mac") && purpose != "macdownload")
         setMacFolder(purpose, path);
     else if (purpose == "extract")
         extractTo(path);
     else if (purpose == "recover")
-        runJob("recover", "recover", [this, path](const std::atomic_bool &c, auto progress) {
-            return DesktopStorage::runAuthorizedJob(buildJob("rescue", path), c, progress); });
+        runJob("recover", "recover", [job = buildJob("rescue", path)](const std::atomic_bool &c, auto progress) {
+            return DesktopStorage::runAuthorizedJob(job, c, progress); });
     else if (purpose == "password")
         setPasswordFileFrom(path);
     else if (purpose == "efibuild")
@@ -651,10 +651,13 @@ void DesktopBackend::cloneDrive(const QString &sourcePath, const QString &target
     Q_UNUSED(verify)
     if (sourcePath.isEmpty() || targetPath.isEmpty() || sourcePath == targetPath)
         return;
-    m_drivePath = targetPath;
-    emit driveChanged();
-    runJob("clone", "clone", [this, sourcePath](const std::atomic_bool &c, auto progress) {
-        return DesktopStorage::runAuthorizedJob(buildJob("clone", {}, {}, sourcePath), c, progress);
+    const auto *target = diskForPath(targetPath);
+    if (!target)
+        return;
+    auto job = buildJob("clone", {}, {}, sourcePath);
+    job.disk = *target;
+    runJob("clone", "clone", [job](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(job, c, progress);
     });
 }
 
@@ -662,16 +665,16 @@ void DesktopBackend::createMacUsb() {
     if (drive().isEmpty() || m_macEfi.isEmpty())
         return;
     const QString efi = m_macEfi;
-    runJob("macusb", "mac-usb", [this, efi](const std::atomic_bool &c, auto progress) {
-        return DesktopStorage::runAuthorizedJob(buildJob("mac-usb", efi), c, progress);
+    runJob("macusb", "mac-usb", [job = buildJob("mac-usb", efi)](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(job, c, progress);
     });
 }
 
 void DesktopBackend::repairDrive() {
     if (drive().isEmpty())
         return;
-    runJob("repair", "repair", [this](const std::atomic_bool &c, auto progress) {
-        return DesktopStorage::runAuthorizedJob(buildJob("repair"), c, progress);
+    runJob("repair", "repair", [job = buildJob("repair")](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(job, c, progress);
     });
 }
 
@@ -681,8 +684,8 @@ void DesktopBackend::surfaceScan() {
     const QString report = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                                .filePath("gcp-surface-scan.txt");
     QFile::remove(report);
-    runJob("scan", "scan", [this, report](const std::atomic_bool &c, auto progress) {
-        return DesktopStorage::runAuthorizedJob(buildJob("scan", report), c, progress);
+    runJob("scan", "scan", [job = buildJob("scan", report)](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(job, c, progress);
     }, [this, report] {
         QFile f(report);
         if (!f.open(QIODevice::ReadOnly))

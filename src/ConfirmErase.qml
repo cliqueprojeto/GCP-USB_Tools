@@ -12,6 +12,10 @@ Popup {
     property var onConfirmed: null
     // The drive to name; the selected one unless the page passes another.
     property string identity
+    Connections {
+        target: backend
+        function onDrivesChanged() { if (dialog.opened) dialog.close() }
+    }
     property var target: ({})
     readonly property var shown: target && target.path ? target : backend.drive
     anchors.centerIn: Overlay.overlay
