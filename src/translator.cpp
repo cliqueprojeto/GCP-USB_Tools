@@ -169,10 +169,15 @@ void Translator::reload() {
     } else {
         // macOS, Windows, or a plain Linux without the language file: follow the
         // operating system's own locale, e.g. "pt_BR" -> "pt-BR", "es_ES" -> "es".
+        // Only adopt it when a catalog for that base language ships; English (the
+        // source language) and anything we do not translate stay "en".
         QString code = QLocale::system().name();
         code.replace('_', '-');
         static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
-        language = valid.match(code).hasMatch() ? code : QStringLiteral("en");
+        const QString base = code.section('-', 0, 0);
+        language = (valid.match(code).hasMatch() && base != "en"
+                    && QFileInfo::exists(m_catalogDirectory + "/" + base + ".json"))
+                       ? code : QStringLiteral("en");
     }
     if (language == this->language())
         return;

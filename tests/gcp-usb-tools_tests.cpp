@@ -30,6 +30,7 @@
 #include "opencore.h"
 #include "plist.h"
 #include "theme.h"
+#include "aiassistant.h"
 #include "translator.h"
 #include "updater.h"
 
@@ -932,6 +933,7 @@ private slots:
         backend.applyLsblk(machine);
         EfiManager efi;
         Updater updater("1.0.0");
+        AiAssistant ai;
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -944,6 +946,7 @@ private slots:
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("efi", &efi);
         engine.rootContext()->setContextProperty("updater", &updater);
+        engine.rootContext()->setContextProperty("ai", &ai);
         engine.rootContext()->setContextProperty("appVersion", QString("1.0.0"));
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());

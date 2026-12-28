@@ -10,7 +10,12 @@ Result execute(const QString &program, const QStringList &arguments) {
     process.start(program, arguments);
     if (!process.waitForStarted())
         return {{}, process.errorString()};
-    if (!process.waitForFinished(120000)) {
+    // execute() runs only quick, read-only queries (diskutil/hdiutil, Get-Disk).
+    // The startup disk scan runs through here on a worker that keeps the app
+    // alive until it returns, so this bound must stay well under the time a user
+    // (or the CI smoke test) waits for the window to close: a cold PowerShell
+    // that stalls must never freeze the quit. The refresh button retries.
+    if (!process.waitForFinished(30000)) {
         process.kill();
         process.waitForFinished();
         return {{}, QStringLiteral("A operação excedeu o tempo limite.")};

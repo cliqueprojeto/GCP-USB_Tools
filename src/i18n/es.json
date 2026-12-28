@@ -216,8 +216,6 @@
   "Image": "Imagen",
   "Images": "Imágenes",
   "Install the recovery tools": "Instalar las herramientas de recuperación",
-  "Install the recovery tools from testdisk.org (TestDisk/PhotoRec) and openwall.com/john (John the Ripper), then add them to your PATH.": "Instala las herramientas de recuperación desde testdisk.org (TestDisk/PhotoRec) y openwall.com/john (John the Ripper), y agrégalas a tu PATH.",
-  "Install the recovery tools with Homebrew: open Terminal and run  brew install testdisk john-jumbo  (TestDisk/PhotoRec recover files, John recovers passwords). Get Homebrew first at brew.sh if you don't have it.": "Instala las herramientas de recuperación con Homebrew: abre la Terminal y ejecuta  brew install testdisk john-jumbo  (TestDisk/PhotoRec recuperan archivos, John recupera contraseñas). Si no tienes Homebrew, consíguelo en brew.sh.",
   "Installed automatically, from their official sources, a few minutes after the first sign-in with internet. %n chosen.": {
     "many": "Instalados automáticamente, desde sus fuentes oficiales, unos minutos tras el primer inicio de sesión con internet. %n elegidos.",
     "one": "Instalado automáticamente, desde sus fuentes oficiales, unos minutos tras el primer inicio de sesión con internet. %n elegido.",

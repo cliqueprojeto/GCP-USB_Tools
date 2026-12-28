@@ -1,4 +1,10 @@
 {
+  " Focus: OpenCore config.plist. When you give a change, name the exact path (e.g. Kernel > Quirks > ...) and the value and type.": " Focus: OpenCore config.plist. When you give a change, name the exact path (e.g. Kernel > Quirks > ...) and the value and type.",
+  " Focus: debugging a boot or install failure. Ask for the stage it fails at and give the most likely cause first.": " Focus: debugging a boot or install failure. Ask for the stage it fails at and give the most likely cause first.",
+  " Focus: diagnosing kext problems — injection order, dependencies (Lilu first), conflicts, and what a kernel panic log points to.": " Focus: diagnosing kext problems — injection order, dependencies (Lilu first), conflicts, and what a kernel panic log points to.",
+  " Focus: optimizing a working Hackintosh — power management, sleep/wake, GPU acceleration, audio layout-id.": " Focus: optimizing a working Hackintosh — power management, sleep/wake, GPU acceleration, audio layout-id.",
+  " Focus: planning an OpenCore EFI for this hardware — SMBIOS choice, required kexts and load order, quirks, boot-args.": " Focus: planning an OpenCore EFI for this hardware — SMBIOS choice, required kexts and load order, quirks, boot-args.",
+  " Focus: recovering an unbootable system or a broken EFI, step by step, least destructive option first.": " Focus: recovering an unbootable system or a broken EFI, step by step, least destructive option first.",
   "%1 (unlocked).%2": "%1 (unlocked).%2",
   "%1 GB": "%1 GB",
   "%1 KB": "%1 KB",
@@ -215,8 +221,6 @@
   "Image": "Image",
   "Images": "Images",
   "Install the recovery tools": "Install the recovery tools",
-  "Install the recovery tools from testdisk.org (TestDisk/PhotoRec) and openwall.com/john (John the Ripper), then add them to your PATH.": "Install the recovery tools from testdisk.org (TestDisk/PhotoRec) and openwall.com/john (John the Ripper), then add them to your PATH.",
-  "Install the recovery tools with Homebrew: open Terminal and run  brew install testdisk john-jumbo  (TestDisk/PhotoRec recover files, John recovers passwords). Get Homebrew first at brew.sh if you don't have it.": "Install the recovery tools with Homebrew: open Terminal and run  brew install testdisk john-jumbo  (TestDisk/PhotoRec recover files, John recovers passwords). Get Homebrew first at brew.sh if you don't have it.",
   "Installed automatically, from their official sources, a few minutes after the first sign-in with internet. %n chosen.": {
     "one": "Installed automatically, from their official sources, a few minutes after the first sign-in with internet. %n chosen.",
     "other": "Installed automatically, from their official sources, a few minutes after the first sign-in with internet. %n chosen."
@@ -456,6 +460,7 @@
   "Writing the image": "Writing the image",
   "Writing the image…": "Writing the image…",
   "You already have the latest version.": "You already have the latest version.",
+  "You are the built-in assistant of GCP-USB-Tools, a cross-platform tool for bootable USB drives, disk imaging and Hackintosh (OpenCore). Be concise and practical. Give exact commands, file paths and config keys. Never invent kext names or config.plist keys you are unsure of.": "You are the built-in assistant of GCP-USB-Tools, a cross-platform tool for bootable USB drives, disk imaging and Hackintosh (OpenCore). Be concise and practical. Give exact commands, file paths and config keys. Never invent kext names or config.plist keys you are unsure of.",
   "Your hardware": "Your hardware",
   "Your locked file": "Your locked file",
   "about %1 h %2 min left": "about %1 h %2 min left",
@@ -466,6 +471,7 @@
   "bootable hybrid ISO": "bootable hybrid ISO",
   "btrfs: Linux only, with compression and snapshots.": "btrfs: Linux only, with compression and snapshots.",
   "compressed (%1)": "compressed (%1)",
+  "config.plist": "config.plist",
   "config.plist could not be opened": "config.plist could not be opened",
   "config.plist could not be read: %1": "config.plist could not be read: %1",
   "config.plist is not valid: %1": "config.plist is not valid: %1",
@@ -484,5 +490,6 @@
   "pkexec could not be started; is polkit installed?": "pkexec could not be started; is polkit installed?",
   "system disk": "system disk",
   "system in use": "system in use",
-  "you add": "you add"
+  "you add": "you add",
+  "…": "…"
 }
