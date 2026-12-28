@@ -2,6 +2,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent Qml Quick Quick
 
 # Shared native + cross-platform core, used by the app and the tests.
 add_library(mac_storage STATIC storage.cpp ../desktop/storage.cpp ../src/imageinfo.cpp
+    ../src/imagetools.cpp
     ../desktop/operations.cpp ../src/plist.cpp ../src/opencore.cpp
     ../src/efibuild.cpp ../src/hackmatch.cpp ../src/updater.cpp ../src/efimanager.cpp
     ../src/macosdownload.cpp ../src/osdetect.cpp ../src/passwordtools.cpp ../src/filepicker.h)

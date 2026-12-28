@@ -20,6 +20,7 @@
 #include "hackmatch.h"
 #include "hwscan.h"
 #include "imageinfo.h"
+#include "imagetools.h"
 #include "macosdownload.h"
 #include "opencore.h"
 #include "operations.h"
@@ -628,8 +629,50 @@ void DesktopBackend::refreshMountedImages() {
 }
 
 void DesktopBackend::extractTo(const QString &folder) {
-    emit notice(tr("Extracting an image on this system is coming in an update. Mount it and copy the files for now."));
-    Q_UNUSED(folder)
+    const QString image = m_image.value("path").toString();
+    if (image.isEmpty() || folder.isEmpty())
+        return;
+    const QString compression = m_image.value("compression").toString();
+
+    // A compressed image (.xz/.gz/.zst/.bz2) is streamed straight out to a raw
+    // .img — portable, nothing privileged. This reuses the same decompressor
+    // pipeline as the Linux edition.
+    if (!compression.isEmpty()) {
+        QString base = QFileInfo(image).fileName().section('.', 0, -2);
+        QString target = folder + "/" + base;
+        if (!target.contains(QRegularExpression("\\.(img|iso|raw|bin)$",
+                                                QRegularExpression::CaseInsensitiveOption)))
+            target += ".img";
+        const QStringList command = ImageInfo::decompressor(compression, image);
+        runJob("extract", "decompress", [command, target](const std::atomic_bool &cancelled, auto progress) {
+            return ImageTools::decompress(command, target, cancelled, progress);
+        }, [this, folder] { openFolder(folder); });
+        return;
+    }
+
+    // An ISO/IMG is attached read-only with hdiutil and its file systems are
+    // copied out as the user — no root, and the image is never written to.
+    QString base = QFileInfo(image).completeBaseName();
+    QString target = folder + "/" + base;
+    for (int n = 2; QFileInfo::exists(target); ++n)
+        target = folder + "/" + base + "-" + QString::number(n);
+    runJob("extract", "extract", [image, target](const std::atomic_bool &cancelled, auto progress) -> QString {
+        QStringList mounts;
+        const QString error = DesktopStorage::mountImage(image, mounts);
+        if (!error.isEmpty())
+            return error;
+        if (mounts.isEmpty())
+            return QObject::tr("The image holds no file system that can be read here.");
+        QString copyError;
+        for (int i = 0; i < mounts.size() && copyError.isEmpty(); ++i) {
+            const QString dest = mounts.size() == 1 ? target
+                                 : target + "/" + QFileInfo(mounts[i]).fileName();
+            copyError = ImageTools::copyTree(mounts[i], dest, cancelled, progress);
+        }
+        // Always let the image go again, even if the copy failed or was cancelled.
+        DesktopStorage::unmountImage(image);
+        return copyError;
+    }, [this, target] { openFolder(target); });
 }
 
 // ---- EFI ----------------------------------------------------------------
