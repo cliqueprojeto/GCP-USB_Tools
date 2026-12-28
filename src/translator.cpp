@@ -161,7 +161,19 @@ void Translator::reload() {
     // Catalogs are compiled in, so only a different language needs a reload.
     // An in-app choice wins over the system language.
     const QString chosen = languageOverride();
-    const QString language = chosen.isEmpty() ? readLanguage(m_languageFile) : chosen;
+    QString language;
+    if (!chosen.isEmpty()) {
+        language = chosen;                       // the in-app choice
+    } else if (QFileInfo::exists(m_languageFile)) {
+        language = readLanguage(m_languageFile); // the desktop's language file (Omarchy)
+    } else {
+        // macOS, Windows, or a plain Linux without the language file: follow the
+        // operating system's own locale, e.g. "pt_BR" -> "pt-BR", "es_ES" -> "es".
+        QString code = QLocale::system().name();
+        code.replace('_', '-');
+        static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
+        language = valid.match(code).hasMatch() ? code : QStringLiteral("en");
+    }
     if (language == this->language())
         return;
 

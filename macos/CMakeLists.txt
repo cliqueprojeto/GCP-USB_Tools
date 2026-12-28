@@ -16,7 +16,8 @@ endif()
 add_executable(gcp-usb-tools MACOSX_BUNDLE
     ../desktop/qmain.cpp ../desktop/desktopbackend.cpp ../desktop/theme.cpp ../desktop/theme_mac.mm
     ../desktop/desktopfilepicker.cpp ../desktop/hwscan_mac.mm ../src/translator.cpp
-    ../src/aiassistant.cpp ../src/resources.qrc)
+    ../src/aiassistant.cpp ../src/resources.qrc gcp-usb-tools.icns)
+set_source_files_properties(gcp-usb-tools.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 target_link_libraries(gcp-usb-tools PRIVATE mac_storage
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 if(APPLE)
@@ -24,6 +25,7 @@ if(APPLE)
 endif()
 set_target_properties(gcp-usb-tools PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "GCP-USB-TOOLS"
+    MACOSX_BUNDLE_ICON_FILE "gcp-usb-tools.icns"
     MACOSX_BUNDLE_GUI_IDENTIFIER "br.com.gestaoculturalpro.gcp-usb-tools"
     MACOSX_BUNDLE_COPYRIGHT "Bruno Albertini | Gestão Cultural Pro"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "1.2.0"

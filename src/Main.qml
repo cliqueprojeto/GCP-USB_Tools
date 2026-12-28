@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 1180
     height: 800
-    minimumWidth: 940
-    minimumHeight: 640
+    minimumWidth: 820
+    minimumHeight: 560
     visible: true
     title: "GCP-USB-TOOLS"
     color: theme.background
@@ -108,13 +108,13 @@ ApplicationWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 16
+                    anchors.margins: 14
                     spacing: 6
 
                     RowLayout {
                         spacing: 12
-                        Layout.bottomMargin: 18
-                        Layout.topMargin: 6
+                        Layout.bottomMargin: 12
+                        Layout.topMargin: 2
                         Image {
                             source: "qrc:/gcp-usb-tools.svg"
                             sourceSize: Qt.size(96, 96)
@@ -149,7 +149,18 @@ ApplicationWindow {
                     }
 
                     // The tools, gathered into clear groups instead of one long
-                    // list, so each job is easy to find.
+                    // list, so each job is easy to find. The list scrolls on its
+                    // own when the window is short, so the footer is never cut off.
+                    ScrollView {
+                        id: navScroll
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                        ColumnLayout {
+                            width: navScroll.availableWidth
+                            spacing: 2
                     Repeater {
                         model: win.groups
                         delegate: ColumnLayout {
@@ -163,7 +174,7 @@ ApplicationWindow {
                                 font.bold: true
                                 font.capitalization: Font.AllUppercase
                                 color: theme.colors.muted || theme.foreground
-                                Layout.topMargin: 12
+                                Layout.topMargin: 9
                                 Layout.leftMargin: 8
                                 Layout.bottomMargin: 2
                             }
@@ -175,7 +186,7 @@ ApplicationWindow {
                                     objectName: "nav" + modelData
                                     readonly property int pageIndex: modelData
                                     Layout.fillWidth: true
-                                    implicitHeight: 42
+                                    implicitHeight: 38
                                     radius: Math.min(8, theme.radius)
                                     color: win.page === pageIndex ? (theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2))
                                                               : (navHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent")
@@ -213,8 +224,8 @@ ApplicationWindow {
                             }
                         }
                     }
-
-                    Item { Layout.fillHeight: true }
+                        }
+                    }
 
                     RowLayout {
                         Layout.fillWidth: true
