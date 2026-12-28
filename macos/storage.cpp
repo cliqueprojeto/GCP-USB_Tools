@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QSet>
 #include <QThread>
 #include <QVariantList>
@@ -156,9 +157,9 @@ QString nativePath(const Disk &disk) {
 // elevated helper (which runs as root and cannot be killed by the app when the
 // user cancels). On timeout the child is terminated and an error is returned,
 // so the helper exits and the authorization session ends cleanly.
-static QString runBounded(const QStringList &args, int timeoutMs) {
+static QString runBoundedProgram(const QString &program, const QStringList &args, int timeoutMs) {
     QProcess process;
-    process.start(diskutil, args);
+    process.start(program, args);
     if (!process.waitForStarted(30000))
         return process.errorString().isEmpty() ? QStringLiteral("diskutil não respondeu.")
                                                 : process.errorString();
@@ -178,6 +179,10 @@ static QString runBounded(const QStringList &args, int timeoutMs) {
         return error.isEmpty() ? QStringLiteral("Operação recusada pelo sistema.") : error;
     }
     return {};
+}
+
+static QString runBounded(const QStringList &args, int timeoutMs) {
+    return runBoundedProgram(diskutil, args, timeoutMs);
 }
 
 QString prepareDisk(const Disk &disk) {
@@ -410,6 +415,105 @@ QString createOpenCoreUsb(const Disk &disk, const QString &efiFolder) {
     // the OpenCore EFI is clean.
     execute("/usr/sbin/dot_clean", {"-m", mount});
     execute("/bin/sync", {});
+    return {};
+}
+
+// Finds the wimlib splitter, needed only when install.wim is over 4 GB.
+static QString wimlibPath() {
+    for (const QString &dir : {"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"})
+        if (QFileInfo::exists(dir + QStringLiteral("/wimlib-imagex")))
+            return dir + QStringLiteral("/wimlib-imagex");
+    return QStandardPaths::findExecutable("wimlib-imagex");
+}
+
+QString createWindowsUsb(const Disk &disk, const QString &iso, const QString &optionsJson) {
+    // Look inside the ISO before erasing anything.
+    QStringList folders;
+    QString error = mountImage(iso, folders, execute);
+    if (!error.isEmpty())
+        return error;
+    const QString isoMount = folders.first();
+    auto release = [&iso] { unmountImage(iso, execute); };
+
+    QString sources;
+    for (const QString &name : QDir(isoMount).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        if (name.compare("sources", Qt::CaseInsensitive) == 0)
+            sources = isoMount + "/" + name;
+    if (sources.isEmpty()) {
+        release();
+        return "Esta ISO não tem a pasta sources: não é o Windows Setup.";
+    }
+    const qint64 fat32Limit = 4LL * 1024 * 1024 * 1024 - 1;
+    QString bigWim;
+    for (const QFileInfo &file : QDir(sources).entryInfoList({"install.wim", "install.esd"}, QDir::Files))
+        if (file.size() > fat32Limit)
+            bigWim = file.filePath();
+    const QString wimlib = bigWim.isEmpty() ? QString() : wimlibPath();
+    if (!bigWim.isEmpty() && wimlib.isEmpty()) {
+        release();
+        return "Esta ISO tem uma imagem de instalação acima de 4 GB. Instale o wimlib "
+               "(no Terminal: brew install wimlib) para dividi-la e caber em FAT32, e tente de novo.";
+    }
+
+    // Erase the stick FAT32/GPT (formatExternal force-unmounts first).
+    error = formatExternal(disk, "FAT32");
+    if (!error.isEmpty()) {
+        release();
+        return error;
+    }
+    QString usb;
+    for (int attempt = 0; attempt < 10 && usb.isEmpty(); ++attempt) {
+        usb = dataVolumeMount(disk);
+        if (usb.isEmpty())
+            QThread::msleep(300);
+    }
+    if (usb.isEmpty()) {
+        release();
+        return "O pendrive foi formatado, mas o volume não apareceu para copiar os arquivos.";
+    }
+
+    // Copy the ISO, leaving a big install.wim for the split below.
+    std::atomic_bool cancelled{false};
+    error = ImageTools::copyTree(isoMount, usb, cancelled, [](qint64, qint64) {},
+                                 bigWim.isEmpty() ? 0 : fat32Limit);
+    if (!error.isEmpty()) {
+        release();
+        return "A cópia dos arquivos do Windows falhou: " + error;
+    }
+    if (!bigWim.isEmpty()) {
+        const QString out = usb + "/" + QFileInfo(sources).fileName() + "/install.swm";
+        QDir().mkpath(QFileInfo(out).path());
+        error = runBoundedProgram(wimlib, {"split", bigWim, out, "3800"}, 30 * 60 * 1000);
+        if (!error.isEmpty()) {
+            release();
+            return "A divisão da imagem de instalação falhou: " + error;
+        }
+    }
+
+    // Write the chosen Windows Setup answers (TPM bypass, local account, etc.).
+    const Unattend::Options answers = windowsAnswers(optionsJson);
+    if (answers.any()) {
+        QFile xml(usb + "/autounattend.xml");
+        const QByteArray data = Unattend::build(answers);
+        if (!xml.open(QIODevice::WriteOnly) || xml.write(data) != data.size()) {
+            release();
+            return "Não foi possível gravar o autounattend.xml no pendrive.";
+        }
+        xml.close();
+        if (!answers.wingetApps.isEmpty()) {
+            const QString script = usb + "/" + QString::fromLatin1(Unattend::appsScriptOnStick);
+            QDir().mkpath(QFileInfo(script).path());
+            QFile file(script);
+            const QByteArray contents = Unattend::appsScript(answers.wingetApps);
+            if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) {
+                release();
+                return "Não foi possível gravar o script de aplicativos no pendrive.";
+            }
+        }
+    }
+    execute("/usr/sbin/dot_clean", {"-m", usb});
+    execute("/bin/sync", {});
+    release();
     return {};
 }
 }

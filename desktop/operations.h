@@ -1,5 +1,6 @@
 #pragma once
 #include "storage.h"
+#include "unattend.h"
 #include <QIODevice>
 #include <QFile>
 #include <QVariantList>
@@ -13,6 +14,7 @@ struct Job {
     Disk source;
     QString file;
     QString format;
+    QString options;  // base64 JSON of the Windows Setup answers, for "windows-usb"
 };
 QString validate(const Job &job, const QList<Disk> &inventory);
 QString runAuthorized(const Job &job);
@@ -44,6 +46,15 @@ QString repairDisk(const Disk &disk);
 // bootable macOS/Hackintosh stick. `efiFolder` is the EFI directory (or a folder
 // that contains one). Platform-specific.
 QString createOpenCoreUsb(const Disk &disk, const QString &efiFolder);
+// Builds a bootable Windows Setup stick (Rufus-style): formats the disk FAT32,
+// copies the ISO's files, splits an install.wim over 4 GB so it fits FAT32, and
+// writes the chosen autounattend.xml (TPM/Secure Boot bypass, local account,
+// privacy answers, app list). `optionsJson` is the base64 JSON of those
+// answers. Platform-specific.
+QString createWindowsUsb(const Disk &disk, const QString &iso, const QString &optionsJson);
+// Turns the base64 JSON the Write page sends (bypass/online/privacy/regional/
+// bitlocker/user/apps) into the Windows Setup answers for autounattend.xml.
+Unattend::Options windowsAnswers(const QString &optionsJson);
 QString prepareDisk(const Disk &disk);
 bool openDevice(QFile &file, const Disk &disk, bool writable);
 QString nativePath(const Disk &disk);

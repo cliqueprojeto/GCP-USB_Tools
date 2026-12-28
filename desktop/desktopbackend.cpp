@@ -10,6 +10,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -546,6 +548,19 @@ void DesktopBackend::writeImage(bool verify) {
     const QString path = m_image.value("path").toString();
     if (path.isEmpty() || drive().isEmpty())
         return;
+    if (m_windowsMode) {
+        // A bootable Windows Setup stick with the chosen answers (TPM bypass,
+        // local account, privacy, apps) written as autounattend.xml.
+        const QString options = QString::fromLatin1(
+            QJsonDocument(QJsonObject::fromVariantMap(m_windowsOptions))
+                .toJson(QJsonDocument::Compact).toBase64());
+        runJob("write", "windows", [this, path, options](const std::atomic_bool &c, auto progress) {
+            DesktopStorage::Job job = buildJob("windows-usb", path);
+            job.options = options;
+            return DesktopStorage::runAuthorizedJob(job, c, progress);
+        });
+        return;
+    }
     runJob("write", "write", [this, path](const std::atomic_bool &c, auto progress) {
         return DesktopStorage::runAuthorizedJob(buildJob("write", path), c, progress);
     });

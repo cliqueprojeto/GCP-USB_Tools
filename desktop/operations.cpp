@@ -6,8 +6,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QProcess>
 #include <QStorageInfo>
 #include <algorithm>
@@ -81,6 +83,13 @@ QString validate(const Job &job, const QList<Disk> &inventory) {
         QFileInfo efi(job.file);
         if (!efi.isAbsolute() || !efi.isDir() || !efi.isReadable())
             return "Escolha a pasta EFI do OpenCore.";
+    } else if (job.action == "windows-usb") {
+        QFileInfo iso(job.file);
+        if (!iso.isAbsolute() || !iso.isFile() || !iso.isReadable() || iso.size() <= 0
+            || iso.suffix().compare("iso", Qt::CaseInsensitive) != 0)
+            return "Escolha uma ISO do Windows Setup.";
+        if (iso.size() > job.disk.size)
+            return "O pendrive é menor que a ISO.";
     } else if (job.action == "scan") {
         // The scan writes its report to this path; it reads the disk only.
         if (!QDir::isAbsolutePath(job.file))
@@ -279,8 +288,10 @@ static QString perform(Job job) {
         return repairDisk(job.disk);
     if (job.action == "mac-usb")
         return createOpenCoreUsb(job.disk, job.file);
+    if (job.action == "windows-usb")
+        return createWindowsUsb(job.disk, job.file, job.options);
 #else
-    if (job.action == "repair" || job.action == "mac-usb")
+    if (job.action == "repair" || job.action == "mac-usb" || job.action == "windows-usb")
         return "Disponível no macOS e no Windows.";
 #endif
     if (job.action == "scan")
@@ -358,6 +369,24 @@ static QString perform(Job job) {
     return error;
 }
 
+Unattend::Options windowsAnswers(const QString &optionsJson) {
+    const auto obj = QJsonDocument::fromJson(QByteArray::fromBase64(optionsJson.toLatin1())).object();
+    Unattend::Options options;
+    options.bypassRequirements = obj.value("bypass").toBool();
+    options.bypassOnlineAccount = obj.value("online").toBool();
+    options.localAccount = obj.value("user").toString().left(20);
+    options.skipPrivacy = obj.value("privacy").toBool();
+    options.disableBitLocker = obj.value("bitlocker").toBool();
+    if (obj.value("regional").toBool()) {
+        QString code = QLocale::system().name();
+        options.locale = code.replace('_', '-');
+    }
+    for (const QJsonValue &app : obj.value("apps").toArray())
+        if (!app.toString().isEmpty())
+            options.wingetApps << app.toString();
+    return options;
+}
+
 static QJsonObject describe(const Disk &disk) {
     return {{"id", disk.id}, {"name", disk.name}, {"size", disk.size}, {"uid", disk.uniqueId}};
 }
@@ -369,7 +398,8 @@ int helper(const QString &encoded) {
                     {}, obj["uid"].toString()};
     };
     Job job{request["action"].toString(), decode(request["disk"].toObject()),
-            decode(request["source"].toObject()), request["file"].toString(), request["format"].toString()};
+            decode(request["source"].toObject()), request["file"].toString(),
+            request["format"].toString(), request["options"].toString()};
 #ifdef Q_OS_MACOS
     ::umask(0077);
 #endif
@@ -455,7 +485,7 @@ QString runAuthorizedJob(const Job &job, const std::atomic_bool &cancelled,
         progress(0, 0);  // indeterminate: the elevated step runs as one block
 #ifdef Q_OS_MACOS
     const QJsonObject request{{"action", job.action}, {"disk", describe(job.disk)},
-        {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}};
+        {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}, {"options", job.options}};
     const QString data = QString::fromLatin1(
         QJsonDocument(request).toJson(QJsonDocument::Compact).toBase64());
     return runAuthorizedMac(QCoreApplication::applicationFilePath(), data, cancelled,
@@ -468,7 +498,7 @@ QString runAuthorizedJob(const Job &job, const std::atomic_bool &cancelled,
 
 QString runAuthorized(const Job &job) {
     const QJsonObject request{{"action", job.action}, {"disk", describe(job.disk)},
-        {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}};
+        {"source", describe(job.source)}, {"file", job.file}, {"format", job.format}, {"options", job.options}};
     const QString data = QString::fromLatin1(QJsonDocument(request).toJson(QJsonDocument::Compact).toBase64());
     const auto exe = QCoreApplication::applicationFilePath();
 #ifdef Q_OS_WIN

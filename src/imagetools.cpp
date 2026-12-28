@@ -140,12 +140,16 @@ QVariantList ImageTools::attached() {
     return images;
 }
 
-QString ImageTools::copyTree(const QString &from, const QString &to, const std::atomic_bool &cancelled, const Progress &progress) {
+QString ImageTools::copyTree(const QString &from, const QString &to, const std::atomic_bool &cancelled,
+                             const Progress &progress, qint64 skipAbove) {
     qint64 total = 0;
     {
         QDirIterator sizes(from, QDir::Files | QDir::Hidden | QDir::System | QDir::NoSymLinks, QDirIterator::Subdirectories);
-        while (sizes.hasNext())
-            total += sizes.nextFileInfo().size();
+        while (sizes.hasNext()) {
+            const qint64 size = sizes.nextFileInfo().size();
+            if (skipAbove <= 0 || size <= skipAbove)
+                total += size;
+        }
     }
     if (!QDir().mkpath(to))
         return QStringLiteral("%1 could not be created").arg(to);
@@ -165,6 +169,8 @@ QString ImageTools::copyTree(const QString &from, const QString &to, const std::
             QDir().mkpath(target);
             continue;
         }
+        if (skipAbove > 0 && entry.size() > skipAbove)
+            continue;  // left for the caller (e.g. a split install.wim)
         QFile in(entry.filePath()), out(target);
         if (!in.open(QIODevice::ReadOnly))
             return QStringLiteral("%1 could not be read").arg(entry.fileName());

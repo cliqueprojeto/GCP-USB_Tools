@@ -294,6 +294,63 @@ QString createOpenCoreUsb(const Disk &disk, const QString &efiFolder) {
     )").arg(encoded));
 }
 
+// Builds a bootable Windows Setup stick: formats the disk FAT32/GPT, copies the
+// ISO's files, splits an install.wim over 4 GB so it fits FAT32 (via DISM's
+// Split-WindowsImage), and writes the chosen autounattend.xml and app script.
+QString createWindowsUsb(const Disk &disk, const QString &iso, const QString &optionsJson) {
+    const Unattend::Options answers = windowsAnswers(optionsJson);
+    const QString isoB64 = QString::fromLatin1(QDir::toNativeSeparators(iso).toUtf8().toBase64());
+    const QString xmlB64 = answers.any()
+        ? QString::fromLatin1(Unattend::build(answers).toBase64()) : QString();
+    const QString appsB64 = answers.wingetApps.isEmpty()
+        ? QString() : QString::fromLatin1(Unattend::appsScript(answers.wingetApps).toBase64());
+    return diskCommand(disk, QString(R"(
+        $isoPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%1'))
+        $xmlB64 = '%2'
+        $appsB64 = '%3'
+        if (!(Test-Path $isoPath)) { throw 'ISO não encontrada.' }
+        if ($disk.IsReadOnly) { throw 'Disco protegido contra escrita' }
+        $mount = Mount-DiskImage -ImagePath $isoPath -StorageType ISO -PassThru
+        try {
+            $isoLetter = ($mount | Get-Volume).DriveLetter
+            if (!$isoLetter) { Start-Sleep -Seconds 2; $isoLetter = ($mount | Get-Volume).DriveLetter }
+            if (!$isoLetter) { throw 'A ISO não montou.' }
+            $isoRoot = [string]$isoLetter + ':\'
+            $sources = Join-Path $isoRoot 'sources'
+            if (!(Test-Path $sources)) { throw 'Esta ISO não tem a pasta sources: não é o Windows Setup.' }
+            $wim = Get-ChildItem (Join-Path $sources '*') -Include install.wim,install.esd -File | Select-Object -First 1
+            $big = $wim -and ($wim.Length -ge 4GB)
+            if ($big -and $wim.Extension -eq '.esd') {
+                throw 'A install.esd acima de 4 GB não pode ser dividida; use uma ISO com install.wim.'
+            }
+            if ($disk.PartitionStyle -ne 'RAW') { $disk | Clear-Disk -RemoveData -RemoveOEM -Confirm:$false }
+            Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+            $part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+            $part | Format-Volume -FileSystem FAT32 -NewFileSystemLabel WINDOWS -Confirm:$false | Out-Null
+            $usb = [string]$part.DriveLetter + ':\'
+            robocopy $isoRoot $usb /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 /XF install.wim install.esd | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw 'A cópia dos arquivos do Windows falhou.' }
+            if ($wim) {
+                if ($big) {
+                    Split-WindowsImage -ImagePath $wim.FullName -SplitImagePath (Join-Path $usb 'sources\install.swm') -FileSize 3800 | Out-Null
+                } else {
+                    Copy-Item $wim.FullName (Join-Path $usb ('sources\' + $wim.Name)) -Force
+                }
+            }
+            if ($xmlB64 -ne '') {
+                [IO.File]::WriteAllBytes((Join-Path $usb 'autounattend.xml'), [Convert]::FromBase64String($xmlB64))
+            }
+            if ($appsB64 -ne '') {
+                $dst = Join-Path $usb 'sources\$OEM$\$$\Setup\Scripts\gcp-apps.ps1'
+                New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
+                [IO.File]::WriteAllBytes($dst, [Convert]::FromBase64String($appsB64))
+            }
+        } finally {
+            Dismount-DiskImage -ImagePath $isoPath | Out-Null
+        }
+    )").arg(isoB64, xmlB64, appsB64));
+}
+
 QString hardwareReport() {
     const auto result = powershell(R"(
         Get-CimInstance Win32_ComputerSystem | Format-List Manufacturer,Model,TotalPhysicalMemory

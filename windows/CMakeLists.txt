@@ -8,7 +8,8 @@ add_library(windows_storage STATIC storage.cpp ../desktop/storage.cpp ../src/ima
     ../src/imagetools.cpp
     ../desktop/operations.cpp ../src/plist.cpp ../src/opencore.cpp
     ../src/efibuild.cpp ../src/hackmatch.cpp ../src/updater.cpp ../src/efimanager.cpp
-    ../src/macosdownload.cpp ../src/osdetect.cpp ../src/passwordtools.cpp ../src/filepicker.h)
+    ../src/macosdownload.cpp ../src/osdetect.cpp ../src/passwordtools.cpp
+    ../src/unattend.cpp ../src/filepicker.h)
 target_include_directories(windows_storage PUBLIC ../desktop ../src)
 target_link_libraries(windows_storage PUBLIC Qt6::Core)
 if(WIN32)

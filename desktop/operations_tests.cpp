@@ -95,6 +95,15 @@ private slots:
         QVERIFY(efiDir.isValid());
         QVERIFY(validate(Job{"mac-usb", disk, {}, efiDir.path(), {}}, inv).isEmpty());
         QVERIFY(!validate(Job{"mac-usb", disk, {}, efiDir.filePath("missing"), {}}, inv).isEmpty());
+        // windows-usb needs a readable .iso that fits the disk.
+        QFile iso(efiDir.filePath("win.iso"));
+        QVERIFY(iso.open(QIODevice::WriteOnly) && iso.write(QByteArray(4096, 'x')) == 4096);
+        iso.close();
+        QVERIFY(validate(Job{"windows-usb", disk, {}, iso.fileName(), {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"windows-usb", disk, {}, efiDir.filePath("none.iso"), {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"windows-usb", disk, {}, efiDir.filePath("win.img"), {}}, inv).isEmpty());
+        // efi-system is allowed with no external match (mount-only on the boot disk).
+        QVERIFY(validate(Job{"efi-system", {}, {}, {}, {}}, {}).isEmpty());
         // Unknown actions are still rejected.
         QVERIFY(!validate(Job{"bogus", disk, {}, {}, {}}, inv).isEmpty());
     }
