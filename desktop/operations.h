@@ -32,6 +32,9 @@ QString copyVerified(QIODevice &input, QIODevice &output, qint64 bytes,
                      QIODevice *badRanges = nullptr);
 QString hardwareReport();
 QString formatExternal(const Disk &disk, const QString &format);
+Result runLong(const QString &program, const QStringList &args);
+QString formatWindows(const Job &job, const Command &run = runLong);
+QString changeWindowsEfi(const Job &job, const Command &run = runLong);
 QStringList macEraseArguments(const Job &job);
 QString formatMac(const Job &job);
 QString mountedMacEfi(const QString &path, QString &mount);
@@ -68,5 +71,5 @@ Unattend::Options windowsAnswers(const QString &optionsJson);
 QString prepareDisk(const Disk &disk);
 bool openDevice(QFile &file, const Disk &disk, bool writable);
 QString nativePath(const Disk &disk);
-Result runLong(const QString &program, const QStringList &args);
+
 }

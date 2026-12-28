@@ -107,28 +107,75 @@ QString nativePath(const Disk &disk) {
     return "\\\\.\\PhysicalDrive" + disk.id;
 }
 
-static QString diskCommand(const Disk &disk, const QString &operation) {
+static QString diskCommand(const Disk &disk, const QString &operation, const Command &run = runLong) {
+    if (!QRegularExpression("^[0-9]+$").match(disk.id).hasMatch() || disk.uniqueId.isEmpty() || disk.size <= 0)
+        return "Identidade do disco indisponível.";
     const auto uid = QString::fromLatin1(disk.uniqueId.toUtf8().toBase64());
     return powershell(QString(R"(
         $disk = Get-Disk -Number %1
         $uid = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%2'))
         if ($disk.IsBoot -or $disk.IsSystem -or $disk.BusType -ne 'USB' -or
             $disk.UniqueId -ne $uid -or $disk.Size -ne %3) { throw 'Disco alterado' }
-    )").arg(disk.id, uid, QString::number(disk.size)) + operation, runLong).error;
+    )").arg(disk.id, uid, QString::number(disk.size)) + operation, run).error;
 }
 
-QString formatExternal(const Disk &disk, const QString &format) {
-    if (format == "FAT32" && disk.size > 32LL * 1024 * 1024 * 1024)
+QString formatWindows(const Job &job, const Command &run) {
+    const auto &disk = job.disk;
+    const QString scheme = job.options.isEmpty() ? "GPT" : job.options;
+    const QString label = job.file.isEmpty() ? "GCPUSB" : job.file;
+    if (!QStringList{"GPT", "MBR"}.contains(scheme)
+        || !QStringList{"exFAT", "FAT32", "NTFS"}.contains(job.format)
+        || !QRegularExpression("^[A-Za-z0-9][A-Za-z0-9 _-]{0,10}$").match(label).hasMatch())
+        return "Use GPT ou MBR e um nome de até 11 letras sem acentos ou números.";
+    if (scheme == "MBR" && disk.size > 2LL * 1024 * 1024 * 1024 * 1024)
+        return "Use GPT para discos maiores que 2 TiB.";
+    if (job.format == "FAT32" && disk.size > 32LL * 1024 * 1024 * 1024)
         return "Use exFAT para discos maiores que 32 GiB.";
     return diskCommand(disk, QString(R"(
-        if ($disk.IsReadOnly) { throw 'Disco protegido contra escrita' }
+        if ($disk.IsReadOnly -or $disk.IsOffline) { throw 'Disco protegido ou indisponível' }
         if ($disk.PartitionStyle -ne 'RAW') {
             $disk | Clear-Disk -RemoveData -RemoveOEM -Confirm:$false
         }
-        Initialize-Disk -Number $disk.Number -PartitionStyle GPT
-        New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter |
-            Format-Volume -FileSystem %1 -NewFileSystemLabel GCPUSB -Confirm:$false
-    )").arg(format == "FAT32" ? "FAT32" : "exFAT"));
+        Initialize-Disk -Number $disk.Number -PartitionStyle %1
+        $volume = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter |
+            Format-Volume -FileSystem %2 -NewFileSystemLabel '%3' -Confirm:$false
+        if (!$volume -or $volume.FileSystem -ne '%2' -or $volume.FileSystemLabel -ne '%3') {
+            throw 'Confira o volume criado no Gerenciamento de Disco.'
+        }
+    )").arg(scheme, job.format, label), run);
+}
+
+QString formatExternal(const Disk &disk, const QString &format) {
+    return formatWindows(Job{"format", disk, {}, {}, format});
+}
+
+QString changeWindowsEfi(const Job &job, const Command &run) {
+    const auto match = QRegularExpression("^Disco ([0-9]+) partição ([1-9][0-9]*)$").match(job.file);
+    const bool system = job.action == "efi-system";
+    if (!match.hasMatch() || (!system && job.disk.id != match.captured(1))
+        || (!system && job.action != "efi" && job.action != "efi-unmount"))
+        return "Partição EFI inválida.";
+    const auto operation = QString(R"(
+        $efi = Get-Partition -DiskNumber $disk.Number -PartitionNumber %1
+        if (!$efi -or $efi.GptType -ne '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}') {
+            throw 'A partição selecionada não é uma EFI.'
+        }
+        $letter = [string]$efi.DriveLetter
+    )").arg(match.captured(2)) + (job.action == "efi-unmount" ? QString(R"(
+        if ($letter -match '^[A-Z]$') {
+            $efi | Remove-PartitionAccessPath -AccessPath ($letter + ':\') -Confirm:$false
+        }
+    )") : QString(R"(
+        if ($letter -notmatch '^[A-Z]$') {
+            $efi | Add-PartitionAccessPath -AssignDriveLetter
+        }
+    )"));
+    if (system)
+        return powershell(QString(R"(
+            $disk = Get-Disk -Number %1
+            if (!$disk.IsBoot -and !$disk.IsSystem) { throw 'Disco do sistema alterado.' }
+        )").arg(match.captured(1)) + operation, run).error;
+    return diskCommand(job.disk, operation, run);
 }
 
 QString mountEfi(const Disk &disk) {
@@ -143,7 +190,7 @@ QString mountEfi(const Disk &disk) {
 
 QString mountSystemEfi() {
     return powershell(R"(
-        $disk = @(Get-Disk | Where-Object { $_.IsBoot -or $_.IsSystem })[0]
+        $disk = @(Get-Disk | Where-Object { $_.IsBoot -or $_.IsSystem } | Sort-Object IsSystem -Descending)[0]
         if (!$disk) { throw 'Disco do sistema não encontrado' }
         $efi = Get-Partition -DiskNumber $disk.Number | Where-Object {
             $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
@@ -196,7 +243,7 @@ QVariantList efiPartitionsOf(const Disk &disk) {
 QVariantList systemEfiPartitions() {
     QVariantList found;
     const auto result = powershell(R"(
-        $disk = @(Get-Disk | Where-Object { $_.IsBoot -or $_.IsSystem })[0]
+        $disk = @(Get-Disk | Where-Object { $_.IsBoot -or $_.IsSystem } | Sort-Object IsSystem -Descending)[0]
         if (!$disk) { exit 0 }
         $rows = @(Get-Partition -DiskNumber $disk.Number | Where-Object {
             $_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'

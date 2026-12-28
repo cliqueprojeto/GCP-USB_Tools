@@ -1,10 +1,38 @@
-#include "storage.h"
+#include "operations.h"
 #include <QtTest>
 
 using namespace DesktopStorage;
 class WindowsTests : public QObject {
     Q_OBJECT
 private slots:
+    void formatAndEfiSelection() {
+        QString script;
+        const Command run = [&](const QString &, const QStringList &args) -> Result {
+            script = args.last();
+            return {};
+        };
+        Job job{"format", Disk{"6", "Cruzer Blade", 31300000000LL, {}, "uid"}, {}, "BACKUP", "exFAT", "GPT"};
+        QVERIFY(formatWindows(job, run).isEmpty());
+        QVERIFY(script.contains("-PartitionStyle GPT") && script.contains("-NewFileSystemLabel 'BACKUP'"));
+        job.options = "MBR";
+        job.format = "NTFS";
+        QVERIFY(formatWindows(job, run).isEmpty());
+        QVERIFY(script.contains("-PartitionStyle MBR") && script.contains("-FileSystem NTFS"));
+        script.clear();
+        job.file = "bad'name";
+        QVERIFY(!formatWindows(job, run).isEmpty());
+        QVERIFY(script.isEmpty());
+        job.action = "efi-unmount";
+        job.file = "Disco 5 partição 2";
+        QVERIFY(!changeWindowsEfi(job, run).isEmpty());
+        QVERIFY(script.isEmpty());
+        job.file = "Disco 6 partição 2";
+        QVERIFY(changeWindowsEfi(job, run).isEmpty());
+        QVERIFY(script.contains("-PartitionNumber 2") && script.contains("Remove-PartitionAccessPath"));
+        job.action = "efi-system";
+        QVERIFY(changeWindowsEfi(job, run).isEmpty());
+        QVERIFY(script.contains("IsSystem") && !script.contains("Clear-Disk"));
+    }
     void inventory() {
         QString error;
         const auto disks = externalDisks(error, [](const QString &, const QStringList &) -> Result {

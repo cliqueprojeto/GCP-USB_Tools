@@ -532,6 +532,26 @@ private slots:
         QVERIFY(kinds.contains("missing-acpi"));
     }
 
+    void localInstallerSelection() {
+        QTemporaryDir dir;
+        QByteArray image(4096, 0);
+        image[510] = 0x55;
+        image[511] = char(0xaa);
+        QVERIFY(write(dir.filePath("ubuntu-24.04.img"), image));
+        QVERIFY(write(dir.filePath("Win11.iso"), image));
+        QVERIFY(write(dir.filePath("incomplete.iso"), "small"));
+        const auto linuxList = ImageInfo::localInstallers("Linux", dir.path());
+        QCOMPARE(linuxList.size(), 1);
+        QCOMPARE(linuxList.first().toMap().value("name").toString(), "ubuntu-24.04.img");
+        QCOMPARE(ImageInfo::localInstallers("Windows", dir.path()).size(), 1);
+        Backend backend(nullptr, false);
+        backend.selectInstaller("Windows", dir.filePath("Win11.iso"));
+        QVERIFY(backend.windowsMode());
+        backend.selectInstaller("Linux", {});
+        QVERIFY(!backend.windowsMode());
+        QVERIFY(backend.image().isEmpty());
+    }
+
     void fullEfiRoundTrip() {
         QTemporaryDir dir;
         const QString efi = makeEfi(dir.path());

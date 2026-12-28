@@ -20,6 +20,10 @@ Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um p
 
 ## 1.3.1 em teste
 
+- **Windows, Linux e macOS** · A seleção de imagens Linux e Windows em Downloads, o backup completo da EFI do OpenCore e a restauração com verificação estão disponíveis nos três sistemas. A ferramenta createinstallmedia da Apple exige macOS.
+- **Windows** · Formatação USB em GPT ou MBR com rótulo personalizado, FAT32 (até 32 GiB), exFAT ou NTFS. A montagem utiliza o número exato da partição EFI. A desmontagem externa remove a letra de unidade. O Windows pode restringir o acesso à EFI do sistema mesmo após a montagem.
+- **Linux** · A montagem usa udisksctl com saída independente do idioma do desktop. A formatação verifica as ferramentas de particionamento antes de alterar o disco. São necessários UDisks2, polkit, sfdisk, wipefs e o utilitário mkfs do formato escolhido. É preciso ter acesso de leitura para salvar o backup e de escrita para restaurá-lo.
+
 - **Formatar no Mac** · O aplicativo confere a identidade do disco na sessão do usuário, protege o disco de inicialização e solicita uma única formatação ao diskutil. A verificação ignora os detalhes de outros discos externos.
 - **EFI e Kexts** · O atalho do OpenCore prioriza a EFI do sistema. No Mac, a autorização abrange só a montagem ou desmontagem da partição EFI identificada. O Finder abre a pasta sem esperar uma nova busca por todos os discos.
 - **Fazer backup da EFI** · Abra a EFI do OpenCore. Escolha uma pasta em outra unidade e guarde a pasta Backup-EFI inteira, incluindo SHA256.json. Ela pode conter identificadores privados do computador.

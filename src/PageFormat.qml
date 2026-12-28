@@ -35,7 +35,7 @@ ColumnLayout {
                 objectName: "tableBox"
                 Layout.fillWidth: true
                 Material.roundedScale: theme.radius
-                enabled: !backend.busy && !page.windows
+                enabled: !backend.busy
                 model: [qsTr("GPT — modern computers (UEFI)"), qsTr("MBR — older computers, TVs, cars, cameras")]
             }
 
@@ -46,7 +46,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Material.roundedScale: theme.radius
                 enabled: !backend.busy
-                model: page.mac || page.windows ? ["FAT32", "exFAT"] : ["FAT32", "exFAT", "NTFS", "ext4", "btrfs"]
+                model: page.mac ? ["FAT32", "exFAT"] : page.windows ? ["FAT32", "exFAT", "NTFS"] : ["FAT32", "exFAT", "NTFS", "ext4", "btrfs"]
                 currentIndex: 1
             }
 
@@ -57,9 +57,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Material.roundedScale: theme.radius
                 enabled: !backend.busy
-                text: page.windows ? "GCPUSB" : "USB"
-                readOnly: page.windows
-                maximumLength: page.mac ? 11 : 32
+                text: "USB"
+                maximumLength: page.mac || page.windows || page.fs === "fat32" ? 11 : page.fs === "exfat" ? 15 : 32
                 selectByMouse: true
             }
         }

@@ -577,26 +577,7 @@ DesktopStorage::Job DesktopBackend::buildJob(const QString &action, const QStrin
 }
 
 QVariantList DesktopBackend::localInstallers(const QString &family) const {
-    QVariantList result;
-    const bool apple = family == "macOS";
-    const QDir dir(apple ? QString("/Applications") :
-                   QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
-    const QStringList patterns = apple ? QStringList{"Install macOS *.app"} : QStringList{"*.iso", "*.img", "*.raw"};
-    for (const auto &file : dir.entryInfoList(patterns, apple ? QDir::Dirs : QDir::Files, QDir::Name)) {
-        const auto path = file.absoluteFilePath();
-        if (apple) {
-            if (!QFileInfo(path + "/Contents/Resources/createinstallmedia").isExecutable())
-                continue;
-        } else {
-            const auto image = ImageInfo::inspect(path);
-            const bool windows = image.value("windows").toBool()
-                || OsDetect::fromNames(image.value("volumeLabel").toString(), file.fileName()).value("os") == "windows";
-            if (windows != (family == "Windows") || (!windows && !image.value("hybrid").toBool()))
-                continue;
-        }
-        result << QVariantMap{{"name", file.fileName()}, {"path", path}};
-    }
-    return result;
+    return ImageInfo::localInstallers(family, QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
 }
 
 void DesktopBackend::selectInstaller(const QString &family, const QString &path) {
@@ -638,9 +619,9 @@ void DesktopBackend::writeImage(bool verify) {
 }
 
 void DesktopBackend::formatDrive(const QString &table, const QString &fs, const QString &label) {
-    if (drive().isEmpty() || (fs != "fat32" && fs != "exfat"))
+    if (drive().isEmpty() || !QStringList{"fat32", "exfat", "ntfs"}.contains(fs))
         return;
-    auto job = buildJob("format", label.trimmed(), fs == "fat32" ? "FAT32" : "exFAT");
+    auto job = buildJob("format", label.trimmed(), fs == "exfat" ? "exFAT" : fs.toUpper());
     job.options = table.toUpper();
     runJob("format", "filesystem", [job](const std::atomic_bool &c, auto progress) {
         return DesktopStorage::runAuthorizedJob(job, c, progress);
@@ -877,7 +858,6 @@ void DesktopBackend::mountPartition(const QString &path) {
 void DesktopBackend::mountAndOpen(const QString &path) { mountPartition(path); }
 
 void DesktopBackend::unmountPartition(const QString &path) {
-#ifdef Q_OS_MACOS
     for (const auto &value : m_efiPartitions) {
         const auto part = value.toMap();
         if (part.value("path") != path || part.value("system").toBool())
@@ -890,10 +870,6 @@ void DesktopBackend::unmountPartition(const QString &path) {
         }
         return;
     }
-#else
-    Q_UNUSED(path)
-    refreshDrives();
-#endif
 }
 
 // ---- simple actions -----------------------------------------------------

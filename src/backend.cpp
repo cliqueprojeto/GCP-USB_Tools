@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <QProcessEnvironment>
 #include "backend.h"
 
 #include "efibuild.h"
@@ -126,6 +128,24 @@ void Backend::setWindowsMode(bool on) {
         return;
     m_windowsMode = on;
     emit imageChanged();
+}
+
+QVariantList Backend::localInstallers(const QString &family) const {
+    return ImageInfo::localInstallers(family, QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+}
+
+void Backend::selectInstaller(const QString &family, const QString &path) {
+    if (busy() || (family != "Windows" && family != "Linux"))
+        return;
+    if (path.isEmpty()) {
+        m_image.clear();
+        m_hash.clear();
+        m_windowsMode = false;
+        emit hashChanged();
+        emit imageChanged();
+        return;
+    }
+    setImagePath(path);
 }
 
 void Backend::setImagePath(const QString &path) {
@@ -946,15 +966,10 @@ void Backend::eject() {
 void Backend::mountPartition(const QString &path) { runUdisks({"mount", "-b", path}, path); }
 
 void Backend::openOpenCoreEfi() {
-    // EFI system partitions, the non-system disks first: a hackintosh EFI sits
-    // on the disk that holds macOS, never on the disk this system runs from.
-    QVariantList ordered;
-    for (const QVariant &v : efiPartitions())
-        if (!v.toMap().value("system").toBool())
-            ordered << v;
-    for (const QVariant &v : efiPartitions())
-        if (v.toMap().value("system").toBool())
-            ordered << v;
+    auto ordered = efiPartitions();
+    std::stable_partition(ordered.begin(), ordered.end(), [](const QVariant &v) {
+        return v.toMap().value("system").toBool();
+    });
 
     // Anything already mounted that holds an OpenCore EFI: open it at once.
     for (const QVariant &v : ordered) {
@@ -977,20 +992,36 @@ void Backend::openOpenCoreEfi() {
     tryMountForOpenCore(toTry, 0);
 }
 
+// udisksctl localizes its "mounted ... at ..." response. Keep parsing
+// independent of desktop language without changing the UI locale.
+static QProcess *diskService(Backend *backend) {
+    auto *process = new QProcess(backend);
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "C");
+    process->setProcessEnvironment(env);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    QObject::connect(process, &QProcess::errorOccurred, backend, [backend, process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            emit backend->notice("udisksctl: " + process->errorString());
+            process->deleteLater();
+        }
+    });
+    return process;
+}
+
 void Backend::tryMountForOpenCore(const QStringList &paths, int index) {
     if (index >= paths.size()) {
         emit notice(tr("No OpenCore EFI was found on the drives. Mount an EFI partition and open it from the list above."));
         return;
     }
-    auto *process = new QProcess(this);
-    process->setProcessChannelMode(QProcess::MergedChannels);
-    connect(process, &QProcess::finished, this, [this, process, paths, index](int) {
+    auto *process = diskService(this);
+    connect(process, &QProcess::finished, this, [this, process, paths, index](int code) {
         const QString output = QString::fromLocal8Bit(process->readAll()).trimmed();
         process->deleteLater();
         // "Mounted /dev/nvme0n1p1 at /run/..." or "... already mounted at /run/...".
         const QString mount = output.section(" at ", 1).trimmed().remove(QRegularExpression("\\.$"));
         refreshDrives();
-        if (!mount.isEmpty() && !OpenCore::resolveEfi(mount).isEmpty()) {
+        if (code == 0 && QDir::isAbsolutePath(mount) && !OpenCore::resolveEfi(mount).isEmpty()) {
             emit efiMounted(mount);
             return;
         }
@@ -1000,8 +1031,7 @@ void Backend::tryMountForOpenCore(const QStringList &paths, int index) {
 }
 
 void Backend::mountAndOpen(const QString &path) {
-    auto *process = new QProcess(this);
-    process->setProcessChannelMode(QProcess::MergedChannels);
+    auto *process = diskService(this);
     connect(process, &QProcess::finished, this, [this, process](int code) {
         const QString output = QString::fromLocal8Bit(process->readAll()).trimmed();
         process->deleteLater();
@@ -1018,8 +1048,7 @@ void Backend::mountAndOpen(const QString &path) {
 void Backend::unmountPartition(const QString &path) { runUdisks({"unmount", "-b", path}); }
 
 void Backend::runUdisks(const QStringList &arguments, const QString &efiPath) {
-    auto *process = new QProcess(this);
-    process->setProcessChannelMode(QProcess::MergedChannels);
+    auto *process = diskService(this);
     connect(process, &QProcess::finished, this, [this, process, efiPath](int code) {
         const QString output = QString::fromLocal8Bit(process->readAll()).trimmed();
         process->deleteLater();
@@ -1028,8 +1057,14 @@ void Backend::runUdisks(const QStringList &arguments, const QString &efiPath) {
         } else if (!efiPath.isEmpty()) {
             // "Mounted /dev/sdb1 at /run/media/user/EFI"
             const QString mountpoint = output.section(" at ", 1).trimmed().remove(QRegularExpression("\\.$"));
-            if (!mountpoint.isEmpty())
-                emit efiMounted(mountpoint);
+            if (QDir::isAbsolutePath(mountpoint)) {
+                const auto folder = QDir(mountpoint).filePath("EFI");
+                openFolder(QDir(folder).exists() ? folder : mountpoint);
+                if (!OpenCore::resolveEfi(mountpoint).isEmpty())
+                    emit efiMounted(mountpoint);
+            } else {
+                emit notice(tr("The disk service refused the request"));
+            }
         }
         refreshDrives();
     });

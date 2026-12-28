@@ -30,7 +30,7 @@ ColumnLayout {
             ComboBox {
                 id: family
                 Layout.fillWidth: true
-                model: Qt.platform.os === "windows" ? ["Linux", "Windows"] : ["Linux", "Windows", "macOS"]
+                model: Qt.platform.os === "osx" || Qt.platform.os === "macos" ? ["Linux", "Windows", "macOS"] : ["Linux", "Windows"]
                 onActivated: {
                     backend.selectInstaller(currentText, "")
                     versions.reload()

@@ -64,7 +64,11 @@ QString validate(const Job &job, const QList<Disk> &inventory) {
         if (job.disk.size < job.source.size)
             return "O destino é menor que a origem.";
     } else if (job.action == "format") {
-        if (!QStringList{"exFAT", "FAT32"}.contains(job.format))
+        QStringList formats{"exFAT", "FAT32"};
+#ifdef Q_OS_WIN
+        formats << "NTFS";
+#endif
+        if (!formats.contains(job.format))
             return "Formato inválido.";
     } else if (job.action == "write") {
         QFileInfo info(job.file);
@@ -280,7 +284,12 @@ static QString perform(Job job) {
         if (disk.id == job.source.id)
             job.source = disk;
     }
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_WIN
+    if (job.action == "format")
+        return formatWindows(job);
+    if (job.action == "efi" || job.action == "efi-system" || job.action == "efi-unmount")
+        return changeWindowsEfi(job);
+#elif defined(Q_OS_MACOS)
     if (job.action == "efi-system")
         return mountSystemEfi(job.file);
     if (job.action == "apple-usb")
