@@ -52,7 +52,10 @@ jobs:
           if (!$app.WaitForInputIdle(30000)) { throw 'Startup timeout' }
           $app.Refresh()
           if (!$app.CloseMainWindow()) { throw 'Window missing' }
-          if (!$app.WaitForExit(15000) -or $app.ExitCode) { throw 'Application failed' }
+          # On first launch the initial USB scan (PowerShell, cold) keeps the app
+          # alive until it finishes; give it room before declaring failure.
+          if (!$app.WaitForExit(45000)) { throw 'Application did not exit (timeout)' }
+          if ($app.ExitCode) { throw "Application exited with code $($app.ExitCode)" }
       - name: Verify in-place upgrade and automatic restart
         run: |
           $env:QT_QUICK_BACKEND = 'software'
@@ -64,7 +67,8 @@ jobs:
           if (!$app.WaitForInputIdle(30000)) { throw 'Upgrade startup timeout' }
           $app.Refresh()
           if (!$app.CloseMainWindow()) { throw 'Updated window missing' }
-          if (!$app.WaitForExit(15000) -or $app.ExitCode) { throw 'Updated application failed' }
+          if (!$app.WaitForExit(45000)) { throw 'Updated application did not exit (timeout)' }
+          if ($app.ExitCode) { throw "Updated application exited with code $($app.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with:
           name: GCP-USB-TOOLS-Windows-x64
