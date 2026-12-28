@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstring>
 
+#include "aiassistant.h"
 #include "backend.h"
 #include "efibuild.h"
 #include "efimanager.h"
@@ -120,6 +121,7 @@ int main(int argc, char *argv[]) {
     Backend backend(&picker);
     EfiManager efi(&picker);
     Updater updater(app.applicationVersion());
+    AiAssistant ai;
     QObject::connect(&backend, &Backend::efiMounted, &efi, [&efi](const QString &mountpoint) { efi.open(mountpoint); });
     // Quick actions from the file manager's right-click menu name what to do
     // with the file: gcp-usb-tools --mount image.iso.
@@ -141,6 +143,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("efi", &efi);
     engine.rootContext()->setContextProperty("updater", &updater);
+    engine.rootContext()->setContextProperty("ai", &ai);
     engine.rootContext()->setContextProperty("appVersion", app.applicationVersion());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())

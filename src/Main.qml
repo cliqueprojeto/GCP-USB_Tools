@@ -22,7 +22,7 @@ ApplicationWindow {
     // 0 write 1 format 2 macOS stick 3 EFI 4 backup 5 clone 6 images 7 repair 8 password 9 hackintosh.
     property int page: 0
     readonly property bool dialogOpen: confirm.opened || support.opened || help.opened || quitAsk.opened
-    readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing || writePage.typing || passwordPage.typing
+    readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing || writePage.typing || passwordPage.typing || assistantPage.typing
     readonly property var pages: [
         { icon: "write", title: qsTr("Write image"), subtitle: qsTr("Bootable sticks from ISO and IMG files: Linux, Windows, utilities.") },
         { icon: "format", title: qsTr("Format"), subtitle: qsTr("Erase a drive and choose its file system.") },
@@ -33,7 +33,8 @@ ApplicationWindow {
         { icon: "folder", title: qsTr("Images"), subtitle: qsTr("Mount an image on this computer or extract what it holds.") },
         { icon: "wrench", title: qsTr("Repair & Recover"), subtitle: qsTr("Fix a drive that won't open and recover deleted or lost files.") },
         { icon: "lock", title: qsTr("Password"), subtitle: qsTr("Recover a forgotten password for your own locked file.") },
-        { icon: "laptop", title: qsTr("Hackintosh"), subtitle: qsTr("Check if this computer can run macOS, and what it needs.") }
+        { icon: "laptop", title: qsTr("Hackintosh"), subtitle: qsTr("Check if this computer can run macOS, and what it needs.") },
+        { icon: "spark", title: qsTr("AI assistant"), subtitle: qsTr("Set up any AI provider and get help with Hackintosh, kexts, config.plist, fixing problems, optimizing and recovering.") }
     ]
     // The tools gathered into groups for the sidebar; each number is an index
     // into pages above, so the pages and shortcuts keep their order.
@@ -41,7 +42,8 @@ ApplicationWindow {
         { title: qsTr("Drive & media"), items: [0, 1, 5, 4, 7] },
         { title: qsTr("Disk images"), items: [6] },
         { title: qsTr("Hackintosh"), items: [9, 2, 3] },
-        { title: qsTr("Files"), items: [8] }
+        { title: qsTr("Files"), items: [8] },
+        { title: qsTr("Assistant"), items: [10] }
     ]
 
     Shortcut { sequence: "?"; enabled: !win.typing || help.opened; onActivated: help.opened ? help.close() : help.open() }
@@ -391,6 +393,14 @@ ApplicationWindow {
                     }
                     ScrollPage {
                         PageHackintosh {
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            anchors.topMargin: 10
+                        }
+                    }
+                    ScrollPage {
+                        PageAssistant {
+                            id: assistantPage
                             anchors.fill: parent
                             anchors.margins: 28
                             anchors.topMargin: 10

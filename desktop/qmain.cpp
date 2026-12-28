@@ -17,6 +17,7 @@
 #include <cstring>
 #include <cstdio>
 
+#include "aiassistant.h"
 #include "desktopbackend.h"
 #include "desktopfilepicker.h"
 #include "efimanager.h"
@@ -60,6 +61,7 @@ int main(int argc, char *argv[]) {
     DesktopBackend backend(&picker);
     EfiManager efi(&picker);
     Updater updater(app.applicationVersion());
+    AiAssistant ai;
     QObject::connect(&backend, &DesktopBackend::efiMounted, &efi,
                      [&efi](const QString &mountpoint) { efi.open(mountpoint); });
 
@@ -77,6 +79,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("efi", &efi);
     engine.rootContext()->setContextProperty("updater", &updater);
+    engine.rootContext()->setContextProperty("ai", &ai);
     engine.rootContext()->setContextProperty("appVersion", app.applicationVersion());
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())

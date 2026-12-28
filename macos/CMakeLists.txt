@@ -15,7 +15,7 @@ endif()
 add_executable(gcp-usb-tools MACOSX_BUNDLE
     ../desktop/qmain.cpp ../desktop/desktopbackend.cpp ../desktop/theme.cpp ../desktop/theme_mac.mm
     ../desktop/desktopfilepicker.cpp ../desktop/hwscan_mac.mm ../src/translator.cpp
-    ../src/resources.qrc)
+    ../src/aiassistant.cpp ../src/resources.qrc)
 target_link_libraries(gcp-usb-tools PRIVATE mac_storage
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 if(APPLE)
