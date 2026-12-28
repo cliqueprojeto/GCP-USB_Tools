@@ -32,11 +32,16 @@ QString copyVerified(QIODevice &input, QIODevice &output, qint64 bytes,
                      QIODevice *badRanges = nullptr);
 QString hardwareReport();
 QString formatExternal(const Disk &disk, const QString &format);
+QStringList macEraseArguments(const Job &job);
+QString formatMac(const Job &job);
+QString installMac(const Job &job);
+QString changeMacEfi(const Disk &disk, const QString &path, bool mount, const Command &run = execute);
 QString mountEfi(const Disk &disk);
 // Mounts the EFI partition of the internal startup disk. Mount-only and fully
 // reversible, so it is the single privileged action allowed to touch the boot
 // disk; it never erases or writes partitions. Platform-specific.
 QString mountSystemEfi();
+QString mountSystemEfi(const QString &path);
 // The startup disk's EFI partition(s), shaped like efiPartitionsOf() but with
 // system=true. Reading the partition map needs no privileges. Platform-specific.
 QVariantList systemEfiPartitions();

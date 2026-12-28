@@ -79,6 +79,9 @@ QString validate(const Job &job, const QList<Disk> &inventory) {
             return "Escolha um arquivo .img novo.";
         if (QStorageInfo(QFileInfo(job.file).absolutePath()).bytesAvailable() < job.disk.size)
             return "Espaço insuficiente para a imagem.";
+    } else if (job.action == "apple-usb") {
+        if (job.disk.size < 32000000000LL)
+            return "Use um pendrive de pelo menos 32 GB.";
     } else if (job.action == "mac-usb") {
         QFileInfo efi(job.file);
         if (!efi.isAbsolute() || !efi.isDir() || !efi.isReadable())
@@ -94,10 +97,10 @@ QString validate(const Job &job, const QList<Disk> &inventory) {
         // The scan writes its report to this path; it reads the disk only.
         if (!QDir::isAbsolutePath(job.file))
             return "Caminho de relatório inválido.";
-    } else if (job.action != "efi" && job.action != "repair") {
+    } else if (job.action != "efi" && job.action != "efi-unmount" && job.action != "repair") {
         return "Operação desconhecida.";
     }
-    if (job.action == "backup" || job.action == "rescue" || job.action == "write") {
+    if (job.action == "backup" || job.action == "rescue" || job.action == "write" || job.action == "windows-usb" || job.action == "mac-usb") {
         const auto folder = QFileInfo(job.file).absoluteDir().canonicalPath();
         if (folder.isEmpty() || QFileInfo(job.file).isSymLink())
             return "Caminho de arquivo inválido.";
@@ -277,6 +280,16 @@ static QString perform(Job job) {
         if (disk.id == job.source.id)
             job.source = disk;
     }
+#ifdef Q_OS_MACOS
+    if (job.action == "efi-system")
+        return mountSystemEfi(job.file);
+    if (job.action == "apple-usb")
+        return installMac(job);
+    if (job.action == "format")
+        return formatMac(job);
+    if (job.action == "efi" || job.action == "efi-unmount")
+        return changeMacEfi(job.disk, job.file, job.action == "efi");
+#endif
     if (job.action == "format")
         return formatExternal(job.disk, job.format);
     if (job.action == "efi")
@@ -294,6 +307,8 @@ static QString perform(Job job) {
     if (job.action == "repair" || job.action == "mac-usb" || job.action == "windows-usb")
         return "Disponível no macOS e no Windows.";
 #endif
+    if (job.action == "apple-usb" || job.action == "efi-unmount")
+        return "Disponível apenas no macOS.";
     if (job.action == "scan")
         return scanSurface(job.disk, job.file);
 
@@ -422,7 +437,7 @@ int helper(const QString &encoded) {
 // typing the administrator password into the authorization dialog.
 static int actionTimeoutMs(const QString &action) {
     if (action == "format" || action == "efi" || action == "efi-system")
-        return 5 * 60 * 1000;      // erase/mount: seconds in practice
+        return 9 * 60 * 1000;      // erase/mount: seconds in practice
     if (action == "mac-usb")
         return 15 * 60 * 1000;     // format + copy an EFI folder
     if (action == "repair")

@@ -34,13 +34,13 @@ int main(int argc, char *argv[]) {
         return DesktopStorage::helper(helperApp.arguments().at(2));
     }
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "--help") == 0)) {
-        std::puts("gcp-usb-tools 1.2.0 — Bruno Albertini | Gestão Cultural Pro");
+        std::puts("gcp-usb-tools 1.3.0 — Bruno Albertini | Gestão Cultural Pro");
         return 0;
     }
 
     QApplication app(argc, argv);
     app.setApplicationName("gcp-usb-tools");
-    app.setApplicationVersion("1.2.0");
+    app.setApplicationVersion("1.3.0");
     app.setOrganizationName("Gestão Cultural Pro");
     app.setWindowIcon(QIcon(":/gcp-usb-tools.svg"));
 

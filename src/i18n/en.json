@@ -1,4 +1,9 @@
 {
+  "Official site": "Official site",
+  "Select version": "Select version",
+  "Local images in Downloads": "Local images in Downloads",
+  "Full installers in Applications \u00b7 32 GB or larger": "Full installers in Applications · 32 GB or larger",
+  "Bootable USB": "Bootable USB",
   " Focus: OpenCore config.plist. When you give a change, name the exact path (e.g. Kernel > Quirks > ...) and the value and type.": " Focus: OpenCore config.plist. When you give a change, name the exact path (e.g. Kernel > Quirks > ...) and the value and type.",
   " Focus: debugging a boot or install failure. Ask for the stage it fails at and give the most likely cause first.": " Focus: debugging a boot or install failure. Ask for the stage it fails at and give the most likely cause first.",
   " Focus: diagnosing kext problems — injection order, dependencies (Lilu first), conflicts, and what a kernel panic log points to.": " Focus: diagnosing kext problems — injection order, dependencies (Lilu first), conflicts, and what a kernel panic log points to.",

@@ -18,9 +18,17 @@
 
 Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um pendrive que parou de montar — e até preparar a instalação do macOS num PC (Hackintosh). O aplicativo filtra o disco do sistema na seleção do destino. Confira a unidade escolhida antes de gravar.
 
-## 1.2.0 para macOS e Windows — edição nativa completa
+## 1.3.0 em teste
 
-A partir da 1.2.0, macOS e Windows rodam a **mesma interface premium** da edição Linux (Qt Quick), com **todos** os recursos adaptados nativamente a cada sistema — nada de versão simplificada. O idioma é **detectado automaticamente** (português, espanhol ou inglês) e pode ser trocado na interface, que é responsiva e não corta em telas menores. No macOS o aplicativo já vem com ícone próprio.
+- **Mac** · Em **Formatar**, escolha GPT ou MBR, FAT32 ou exFAT e um nome de até 11 caracteres sem acentos. Se a unidade estiver ocupada, feche os arquivos e tente novamente.
+- **EFI** · No Mac, escolha a partição do sistema ou do pendrive em **EFI e Kexts**. **Montar e abrir** abre a pasta no Finder e carrega o OpenCore quando há uma configuração válida. Alguns Macs não têm EFI acessível.
+- **Pendrive inicializável** · No Mac e no Windows, escolha uma imagem local em Downloads. Use uma ISO híbrida de Linux ou uma ISO de instalação do Windows. Para arquivos WIM acima de 4 GB no Mac, instale o wimlib antes de começar.
+- **Instalador da Apple** · No Mac, obtenha o instalador completo em Aplicativos. Em **Gravar imagem**, escolha macOS e a versão instalada. Use um pendrive de pelo menos 32 GB. O aplicativo verifica a assinatura e chama o createinstallmedia. A página OpenCore continua separada.
+- **Telas menores** · Menu compacto, margens adaptáveis e rolagem até os botões finais nas três plataformas.
+
+**A gravação apaga o destino.** Confira o modelo e a capacidade e mantenha uma cópia dos seus arquivos. A versão pública continua sendo a 1.2.0 até a conclusão dos testes.
+
+## 1.2.0 para macOS e Windows
 
 Novidades desta versão:
 

@@ -1,4 +1,4 @@
-#include "storage.h"
+#include "operations.h"
 #include "plist.h"
 #include <QtTest>
 #include <QStorageInfo>
@@ -8,6 +8,39 @@ using namespace DesktopStorage;
 class StorageTests : public QObject {
     Q_OBJECT
 private slots:
+    void formatArguments() {
+        Job job{"format", Disk{"disk7"}, {}, "Meu USB", "FAT32", "MBR"};
+        QCOMPARE(macEraseArguments(job), QStringList({"eraseDisk", "MS-DOS FAT32", "MEU USB", "MBR", "/dev/disk7"}));
+        job.options = "GPT";
+        job.format = "exFAT";
+        QCOMPARE(macEraseArguments(job).at(1), "ExFAT");
+        job.file = "bad/name";
+        QVERIFY(macEraseArguments(job).isEmpty());
+        job.file.clear();
+        job.disk.id = "disk7s1";
+        QVERIFY(macEraseArguments(job).isEmpty());
+    }
+    void exactEfiOnly() {
+        QStringList called;
+        Command run = [&](const QString &, const QStringList &args) -> Result {
+            if (args.first() != "list") {
+                called = args;
+                return {};
+            }
+            QVariantList parts;
+            for (auto id : {"disk7s1", "disk7s3", "disk8s1"})
+                parts << QVariantMap{{"DeviceIdentifier", id}, {"Content", "EFI"}};
+            QVariantList disks{QVariantMap{{"Partitions", parts}}};
+            return {Plist::serialize(QVariantMap{{"AllDisksAndPartitions", disks}}), {}};
+        };
+        Disk d{"disk7"};
+        QVERIFY(!changeMacEfi(d, "/dev/disk8s1", true, run).isEmpty());
+        QVERIFY(called.isEmpty());
+        QVERIFY(changeMacEfi(d, "/dev/disk7s3", true, run).isEmpty());
+        QCOMPARE(called, QStringList({"mount", "disk7s3"}));
+        QVERIFY(changeMacEfi(d, "/dev/disk7s3", false, run).isEmpty());
+        QCOMPARE(called, QStringList({"unmount", "disk7s3"}));
+    }
     void startupAndInternalDisksExcluded() {
         bool ejected = false;
         Command run = [&](const QString &, const QStringList &args) -> Result {

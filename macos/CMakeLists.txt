@@ -29,8 +29,8 @@ set_target_properties(gcp-usb-tools PROPERTIES
     MACOSX_BUNDLE_ICON_FILE "gcp-usb-tools.icns"
     MACOSX_BUNDLE_GUI_IDENTIFIER "br.com.gestaoculturalpro.gcp-usb-tools"
     MACOSX_BUNDLE_COPYRIGHT "Bruno Albertini | Gestão Cultural Pro"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.2.0"
-    MACOSX_BUNDLE_BUNDLE_VERSION "1.2.0")
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.3.0"
+    MACOSX_BUNDLE_BUNDLE_VERSION "1.3.0")
 
 add_executable(mac_storage_tests storage_tests.cpp)
 target_link_libraries(mac_storage_tests PRIVATE mac_storage Qt6::Test)

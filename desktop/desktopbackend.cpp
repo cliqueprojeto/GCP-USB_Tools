@@ -52,7 +52,8 @@ DesktopBackend::DesktopBackend(FilePicker *picker, QObject *parent)
 // ---- drives -------------------------------------------------------------
 
 void DesktopBackend::refreshDrives() {
-    auto *thread = QThread::create([this, locker = std::make_shared<QEventLoopLocker>()] {
+    const auto refreshId = ++m_refreshId;
+    auto *thread = QThread::create([this, refreshId, locker = std::make_shared<QEventLoopLocker>()] {
         QString error;
         const QList<Disk> disks = DesktopStorage::externalDisks(error);
         // Enumerate EFI partitions here, off the GUI thread: on Windows each is a
@@ -71,7 +72,31 @@ void DesktopBackend::refreshDrives() {
         }
         // The internal startup disk's EFI (for adding kexts to the live install).
         efi << DesktopStorage::systemEfiPartitions();
-        QMetaObject::invokeMethod(this, [this, disks, efi] { applyDisks(disks, efi); },
+        QMetaObject::invokeMethod(this, [this, disks, efi, refreshId, error] {
+            if (refreshId != m_refreshId)
+                return;
+            applyDisks(disks, efi);
+            if (!error.isEmpty())
+                emit notice(error);
+            if (m_openAfterRefresh.isEmpty())
+                return;
+            const QString path = m_openAfterRefresh;
+            m_openAfterRefresh.clear();
+            for (const auto &entry : efi) {
+                const auto part = entry.toMap();
+                const QString mount = part.value("mountpoint").toString();
+                if (part.value("path") != path || mount.isEmpty())
+                    continue;
+                const auto folder = QDir(mount).filePath("EFI");
+                openFolder(QDir(folder).exists() ? folder : mount);
+                if (!OpenCore::resolveEfi(mount).isEmpty())
+                    emit efiMounted(mount);
+                return;
+            }
+            m_outcome = Failed;
+            m_detail = "Não foi possível localizar a EFI montada. Atualize a lista.";
+            emit stateChanged();
+        },
                                   Qt::QueuedConnection);
     });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
@@ -93,7 +118,7 @@ void DesktopBackend::applyDisks(const QList<Disk> &disks, const QVariantList &ef
         }
         m_allDrives << QVariantMap{{"path", path}, {"name", disk.id}, {"model", disk.name.isEmpty() ? disk.id : disk.name},
                                    {"size", disk.size}, {"transport", "usb"}, {"removable", true},
-                                   {"system", false}, {"partitions", partitions}, {"id", disk.id}};
+                                   {"system", false}, {"partitions", partitions}, {"id", disk.id}, {"identity", disk.uniqueId}};
     }
     emit drivesChanged();
     // Keep the same drive selected if it is still present, else the first.
@@ -551,38 +576,74 @@ DesktopStorage::Job DesktopBackend::buildJob(const QString &action, const QStrin
     return job;
 }
 
+QVariantList DesktopBackend::localInstallers(const QString &family) const {
+    QVariantList result;
+    const bool apple = family == "macOS";
+    const QDir dir(apple ? QString("/Applications") :
+                   QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    const QStringList patterns = apple ? QStringList{"Install macOS *.app"} : QStringList{"*.iso", "*.img", "*.raw"};
+    for (const auto &file : dir.entryInfoList(patterns, apple ? QDir::Dirs : QDir::Files, QDir::Name)) {
+        const auto path = file.absoluteFilePath();
+        if (apple) {
+            if (!QFileInfo(path + "/Contents/Resources/createinstallmedia").isExecutable())
+                continue;
+        } else {
+            const auto image = ImageInfo::inspect(path);
+            const bool windows = image.value("windows").toBool()
+                || OsDetect::fromNames(image.value("volumeLabel").toString(), file.fileName()).value("os") == "windows";
+            if (windows != (family == "Windows") || (!windows && !image.value("hybrid").toBool()))
+                continue;
+        }
+        result << QVariantMap{{"name", file.fileName()}, {"path", path}};
+    }
+    return result;
+}
+
+void DesktopBackend::selectInstaller(const QString &family, const QString &path) {
+    if (busy())
+        return;
+    if (path.isEmpty()) {
+        m_image.clear();
+        m_hash.clear();
+        m_windowsMode = false;
+        emit hashChanged();
+        emit imageChanged();
+        return;
+    }
+    if (family != "macOS") {
+        setImagePath(path);
+        return;
+    }
+    m_windowsMode = false;
+    m_hash.clear();
+    m_image = {{"path", path}, {"kind", "apple"}, {"name", QFileInfo(path).fileName()},
+               {"os", "macos"}, {"osName", "macOS"}, {"size", 0}};
+    emit hashChanged();
+    emit imageChanged();
+}
+
 void DesktopBackend::writeImage(bool verify) {
     Q_UNUSED(verify)
     const QString path = m_image.value("path").toString();
     if (path.isEmpty() || drive().isEmpty())
         return;
-    if (m_windowsMode) {
-        // A bootable Windows Setup stick with the chosen answers (TPM bypass,
-        // local account, privacy, apps) written as autounattend.xml.
-        const QString options = QString::fromLatin1(
-            QJsonDocument(QJsonObject::fromVariantMap(m_windowsOptions))
-                .toJson(QJsonDocument::Compact).toBase64());
-        runJob("write", "windows", [this, path, options](const std::atomic_bool &c, auto progress) {
-            DesktopStorage::Job job = buildJob("windows-usb", path);
-            job.options = options;
-            return DesktopStorage::runAuthorizedJob(job, c, progress);
-        });
-        return;
-    }
-    runJob("write", "write", [this, path](const std::atomic_bool &c, auto progress) {
-        return DesktopStorage::runAuthorizedJob(buildJob("write", path), c, progress);
+    const bool apple = m_image.value("kind") == "apple";
+    auto job = buildJob(apple ? "apple-usb" : m_windowsMode ? "windows-usb" : "write", path);
+    if (m_windowsMode)
+        job.options = QString::fromLatin1(QJsonDocument(QJsonObject::fromVariantMap(m_windowsOptions))
+                                            .toJson(QJsonDocument::Compact).toBase64());
+    runJob("write", "write", [job](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(job, c, progress);
     });
 }
 
 void DesktopBackend::formatDrive(const QString &table, const QString &fs, const QString &label) {
-    Q_UNUSED(table)
-    Q_UNUSED(label)
-    if (drive().isEmpty())
+    if (drive().isEmpty() || (fs != "fat32" && fs != "exfat"))
         return;
-    const QString format = fs == "fat32" ? "FAT32" : "exFAT";
-    runJob("format", "filesystem", [this, format](const std::atomic_bool &c, auto progress) {
-        Q_UNUSED(progress)
-        return DesktopStorage::runAuthorizedJob(buildJob("format", {}, format), c, progress);
+    auto job = buildJob("format", label.trimmed(), fs == "fat32" ? "FAT32" : "exFAT");
+    job.options = table.toUpper();
+    runJob("format", "filesystem", [job](const std::atomic_bool &c, auto progress) {
+        return DesktopStorage::runAuthorizedJob(job, c, progress);
     });
 }
 
@@ -761,6 +822,7 @@ void DesktopBackend::mountPartition(const QString &path) {
         if (part.value("path").toString() != path)
             continue;
         DesktopStorage::Job job;
+        job.file = path;
         if (part.value("system").toBool()) {
             job.action = "efi-system";  // the helper re-derives the boot disk
         } else {
@@ -772,6 +834,9 @@ void DesktopBackend::mountPartition(const QString &path) {
         }
         runJob("efi", "efi", [job](const std::atomic_bool &c, auto progress) {
             return DesktopStorage::runAuthorizedJob(job, c, progress);
+        }, [this, path] {
+            if (m_outcome == Succeeded)
+                m_openAfterRefresh = path;
         });
         return;
     }
@@ -780,8 +845,23 @@ void DesktopBackend::mountPartition(const QString &path) {
 void DesktopBackend::mountAndOpen(const QString &path) { mountPartition(path); }
 
 void DesktopBackend::unmountPartition(const QString &path) {
+#ifdef Q_OS_MACOS
+    for (const auto &value : m_efiPartitions) {
+        const auto part = value.toMap();
+        if (part.value("path") != path || part.value("system").toBool())
+            continue;
+        if (const auto *disk = diskForPath(part.value("drive").toString())) {
+            DesktopStorage::Job job{"efi-unmount", *disk, {}, path};
+            runJob("efi", "unmount", [job](const std::atomic_bool &c, auto progress) {
+                return DesktopStorage::runAuthorizedJob(job, c, progress);
+            });
+        }
+        return;
+    }
+#else
     Q_UNUSED(path)
     refreshDrives();
+#endif
 }
 
 // ---- simple actions -----------------------------------------------------
@@ -886,6 +966,7 @@ void DesktopBackend::jobProgress(qint64 done, qint64 total) {
 }
 
 QString DesktopBackend::status() const {
+    if (m_stage == "efi") return "Montando e abrindo a EFI…";
     if (m_stage == "write") return tr("Writing the image…");
     if (m_stage == "clone") return tr("Cloning the disk…");
     if (m_stage == "read") return tr("Reading the drive…");

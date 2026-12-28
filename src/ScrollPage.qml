@@ -17,7 +17,7 @@ Flickable {
     Item {
         id: holder
         width: view.width
-        height: Math.max(view.height, firstChild ? firstChild.implicitHeight : 0)
+        height: Math.max(view.height, firstChild ? firstChild.implicitHeight + firstChild.anchors.topMargin + firstChild.anchors.bottomMargin : 0)
         readonly property var firstChild: children.length > 0 ? children[0] : null
     }
 }

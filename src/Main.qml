@@ -5,8 +5,10 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1180
-    height: 800
+    readonly property bool compact: width < 1024
+    readonly property int gutter: compact ? 14 : 28
+    width: Math.min(1180, Screen.desktopAvailableWidth)
+    height: Math.min(800, Screen.desktopAvailableHeight)
     minimumWidth: 820
     minimumHeight: 560
     visible: true
@@ -102,13 +104,14 @@ ApplicationWindow {
 
             // The sidebar: brand, the five tools, support and credits.
             Rectangle {
-                Layout.preferredWidth: 250
+                Layout.preferredWidth: win.compact ? 212 : 250
+                Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
                 color: theme.colors.dark_background || Qt.darker(theme.background, 1.2)
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 14
+                    anchors.margins: win.compact ? 9 : 14
                     spacing: 6
 
                     RowLayout {
@@ -233,7 +236,9 @@ ApplicationWindow {
                         QuietButton {
                             objectName: "supportButton"
                             Layout.fillWidth: true
-                            text: qsTr("Support the project")
+                            text: win.compact ? "" : qsTr("Support the project")
+                            ToolTip.text: qsTr("Support the project")
+                            ToolTip.visible: win.compact && hovered
                             iconName: "heart"
                             onClicked: support.open()
                         }
@@ -294,22 +299,22 @@ ApplicationWindow {
                 UpdateBanner {
                     objectName: "updateBanner"
                     Layout.fillWidth: true
-                    Layout.leftMargin: 28
-                    Layout.rightMargin: 28
+                    Layout.leftMargin: win.gutter
+                    Layout.rightMargin: win.gutter
                     Layout.topMargin: 16
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 28
-                    Layout.rightMargin: 28
+                    Layout.leftMargin: win.gutter
+                    Layout.rightMargin: win.gutter
                     Layout.topMargin: 22
                     Layout.bottomMargin: 8
                     spacing: 2
                     Label {
                         objectName: "pageTitle"
                         text: win.pages[win.page].title
-                        font.pixelSize: 24
+                        font.pixelSize: win.compact ? 20 : 24
                         font.bold: true
                     }
                     Label {
@@ -329,9 +334,9 @@ ApplicationWindow {
                         PageWrite {
                             id: writePage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
-                            onStart: confirm.ask(backend.windowsMode ? qsTr("Creating the Windows stick") : qsTr("Writing the image"),
+                            onStart: confirm.ask(writePage.image.kind === "apple" ? qsTr("Creating the macOS stick") : backend.windowsMode ? qsTr("Creating the Windows stick") : qsTr("Writing the image"),
                                                  () => backend.writeImage(writePage.verify))
                         }
                     }
@@ -339,7 +344,7 @@ ApplicationWindow {
                         PageFormat {
                             id: formatPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onStart: confirm.ask(qsTr("Formatting"), () => backend.formatDrive(formatPage.table, formatPage.fs, formatPage.label))
                         }
@@ -348,7 +353,7 @@ ApplicationWindow {
                         PageMac {
                             id: macPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onStart: confirm.ask(qsTr("Creating the macOS stick"), () => backend.createMacUsb())
                         }
@@ -357,14 +362,14 @@ ApplicationWindow {
                         PageEfi {
                             id: efiPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
                     ScrollPage {
                         PageBackup {
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
@@ -372,7 +377,7 @@ ApplicationWindow {
                         PageClone {
                             id: clonePage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onStart: confirm.ask(qsTr("Cloning"), () => backend.cloneDrive(clonePage.sourcePath, clonePage.targetPath, clonePage.verify),
                                                  clonePage.target)
@@ -381,7 +386,7 @@ ApplicationWindow {
                     ScrollPage {
                         PageImages {
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
@@ -389,7 +394,7 @@ ApplicationWindow {
                         PageRepair {
                             id: repairPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onRepair: backend.repairDrive()
                         }
@@ -398,14 +403,14 @@ ApplicationWindow {
                         PagePassword {
                             id: passwordPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
                     ScrollPage {
                         PageHackintosh {
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
@@ -413,7 +418,7 @@ ApplicationWindow {
                         PageAssistant {
                             id: assistantPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }

@@ -11,6 +11,7 @@ Popup {
     property string action
     property var onConfirmed: null
     // The drive to name; the selected one unless the page passes another.
+    property string identity
     property var target: ({})
     readonly property var shown: target && target.path ? target : backend.drive
     anchors.centerIn: Overlay.overlay
@@ -25,7 +26,8 @@ Popup {
     }
 
     function ask(actionText, callback, drive) {
-        target = drive || {}
+        identity = drive ? "" : (backend.drive.identity || "")
+        target = drive || backend.drive
         action = actionText
         onConfirmed = callback
         open()
@@ -85,6 +87,7 @@ Popup {
                 objectName: "eraseDrive"
                 text: qsTr("Erase and continue")
                 danger: true
+                enabled: !backend.busy && (!dialog.identity || dialog.identity === backend.drive.identity)
                 onClicked: {
                     dialog.close()
                     if (dialog.onConfirmed)

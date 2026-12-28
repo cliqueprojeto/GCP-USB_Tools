@@ -91,6 +91,7 @@ PanelCard {
         }
     }
     RowLayout {
+        visible: Qt.platform.os === "linux"
         Layout.fillWidth: true
         Switch {
             id: internal

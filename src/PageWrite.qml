@@ -19,6 +19,58 @@ ColumnLayout {
 
     PanelCard {
         Layout.fillWidth: true
+        visible: typeof backend.localInstallers === "function"
+        title: qsTr("Bootable USB")
+        subtitle: family.currentText === "macOS" ? qsTr("Full installers in Applications · 32 GB or larger")
+                                                 : qsTr("Local images in Downloads")
+        GridLayout {
+            Layout.fillWidth: true
+            columns: page.width < 620 ? 2 : 3
+            enabled: !backend.busy
+            ComboBox {
+                id: family
+                Layout.fillWidth: true
+                model: Qt.platform.os === "windows" ? ["Linux", "Windows"] : ["Linux", "Windows", "macOS"]
+                onActivated: {
+                    backend.selectInstaller(currentText, "")
+                    versions.reload()
+                }
+            }
+            ComboBox {
+                id: versions
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 220
+                textRole: "name"
+                valueRole: "path"
+                displayText: currentIndex < 0 || currentValue !== page.image.path ? qsTr("Select version") : currentText
+                function reload() {
+                    if (typeof backend.localInstallers === "function") {
+                        model = backend.localInstallers(family.currentText)
+                        currentIndex = -1
+                    }
+                }
+                Component.onCompleted: reload()
+                onActivated: index => backend.selectInstaller(family.currentText, model[index].path)
+            }
+            RowLayout {
+                QuietButton {
+                    iconName: "refresh"
+                    onClicked: versions.reload()
+                }
+                QuietButton {
+                    text: qsTr("Official site")
+                    onClicked: Qt.openUrlExternally(family.currentText === "Windows"
+                        ? "https://www.microsoft.com/software-download/windows11"
+                        : family.currentText === "macOS" ? "https://support.apple.com/102662"
+                        : "https://ubuntu.com/download/desktop")
+                }
+            }
+        }
+    }
+
+    PanelCard {
+        Layout.fillWidth: true
         title: qsTr("Image")
         subtitle: page.hasImage ? "" : qsTr("ISO, IMG, RAW or compressed (.xz, .gz, .zst, .bz2). Linux, Windows, utilities, Raspberry Pi and more.")
 
@@ -107,7 +159,7 @@ ColumnLayout {
         }
         RowLayout {
             Layout.fillWidth: true
-            visible: !backend.windowsMode
+            visible: !backend.windowsMode && page.image.kind !== "apple"
             CheckBox {
                 id: verifyBox
                 objectName: "verifyBox"
@@ -205,7 +257,7 @@ ColumnLayout {
 
     PanelCard {
         Layout.fillWidth: true
-        visible: page.hasImage
+        visible: page.hasImage && page.image.kind !== "apple"
         title: qsTr("Checksum")
         subtitle: qsTr("Compare it with the SHA-256 published by whoever made the image, to be sure it was not damaged or altered.")
         RowLayout {
@@ -275,6 +327,7 @@ ColumnLayout {
     }
 
     function describe() {
+        if (image.kind === "apple") return "Apple · createinstallmedia"
         const parts = [backend.formatSize(image.size)]
         if (image.compression)
             parts.push(qsTr("compressed (%1)").arg(image.compression))

@@ -2,7 +2,7 @@
 AppId=br.com.gestaoculturalpro.gcp-usb-tools
 AppName=GCP-USB-TOOLS
 AppPublisher=Bruno Albertini | Gestão Cultural Pro
-AppVersion=1.2.0
+AppVersion=1.3.0
 DefaultDirName={localappdata}\Programs\GCP-USB-TOOLS
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

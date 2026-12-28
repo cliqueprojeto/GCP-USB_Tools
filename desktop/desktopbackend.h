@@ -108,6 +108,8 @@ public:
 
     Q_INVOKABLE void refreshDrives();
     Q_INVOKABLE void chooseImage();
+    Q_INVOKABLE QVariantList localInstallers(const QString &family) const;
+    Q_INVOKABLE void selectInstaller(const QString &family, const QString &path);
     Q_INVOKABLE void chooseFolder(const QString &purpose);
     Q_INVOKABLE void chooseBackupTarget();
     Q_INVOKABLE void mountImage();
@@ -178,6 +180,8 @@ private:
     QList<DesktopStorage::Disk> m_diskList;
     QVariantList m_allDrives;
     QVariantList m_efiPartitions;
+    QString m_openAfterRefresh;
+    quint64 m_refreshId = 0;
     bool m_showInternal = false;
     int m_driveIndex = -1;
     QString m_drivePath;

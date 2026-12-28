@@ -190,25 +190,49 @@ QString prepareDisk(const Disk &disk) {
     return runBounded({"unmountDisk", disk.id}, 2 * 60 * 1000);
 }
 
+QStringList macEraseArguments(const Job &job) {
+    const QString label = job.file.isEmpty() ? "GCPUSB" : job.file.toUpper();
+    const QString scheme = job.options.isEmpty() ? "GPT" : job.options;
+    if (!QStringList{"GPT", "MBR"}.contains(scheme)
+        || !QStringList{"FAT32", "exFAT"}.contains(job.format)
+        || !QRegularExpression("^[A-Z0-9][A-Z0-9 _-]{0,10}$").match(label).hasMatch()
+        || job.disk.id.isEmpty() || parentDisk(job.disk.id) != job.disk.id)
+        return {};
+    return {"eraseDisk", job.format == "FAT32" ? "MS-DOS FAT32" : "ExFAT",
+            label, scheme, "/dev/" + job.disk.id};
+}
+
+QString formatMac(const Job &job) {
+    const auto args = macEraseArguments(job);
+    if (args.isEmpty())
+        return "Confira o formato e o nome do volume (até 11 letras sem acentos, números, espaço, - ou _).";
+    const auto error = prepareDisk(job.disk);
+    if (!error.isEmpty())
+        return "Feche os arquivos abertos no pendrive e tente novamente. " + error;
+    return runBounded(args, 5 * 60 * 1000);
+}
+
 QString formatExternal(const Disk &disk, const QString &format) {
-    const auto type = format == "FAT32" ? "MS-DOS FAT32" : "ExFAT";
-    // Force-unmount first: eraseDisk otherwise blocks on volumes held by other
-    // processes (the usual cause of a format that never finishes).
-    runBounded({"unmountDisk", "force", disk.id}, 2 * 60 * 1000);
-    return runBounded({"eraseDisk", type, "GCPUSB", "GPT", disk.id}, 5 * 60 * 1000);
+    return formatMac(Job{"format", disk, {}, {}, format});
 }
 
 QString mountEfi(const Disk &disk) {
+    return changeMacEfi(disk, {}, true);
+}
+
+QString changeMacEfi(const Disk &disk, const QString &path, bool mount, const Command &run) {
     QString error;
-    const auto data = dictionary(execute(diskutil, {"list", "-plist", disk.id}), error);
+    const auto data = dictionary(run(diskutil, {"list", "-plist", disk.id}), error);
     if (!error.isEmpty())
         return error;
     for (const auto &item : data.value("AllDisksAndPartitions").toList()) {
         for (const auto &value : item.toMap().value("Partitions").toList()) {
             const auto part = value.toMap();
             const auto id = part.value("DeviceIdentifier").toString();
-            if (part.value("Content") == "EFI" && parentDisk(id) == disk.id && id != disk.id)
-                return runLong(diskutil, {"mount", id}).error;
+            if (part.value("Content") == "EFI" && parentDisk(id) == disk.id && !disk.id.isEmpty()
+                && id != disk.id && (path == "/dev/" + id || (mount && path.isEmpty()))) {
+                return run(diskutil, {mount ? "mount" : "unmount", id}).error;
+            }
         }
     }
     return "O disco selecionado não contém uma partição EFI.";
@@ -243,11 +267,13 @@ static QString bootDiskId() {
     return parentDisk(root.value("DeviceIdentifier").toString());
 }
 
-QString mountSystemEfi() {
+QString mountSystemEfi() { return mountSystemEfi({}); }
+
+QString mountSystemEfi(const QString &path) {
     const QString boot = bootDiskId();
     if (boot.isEmpty())
         return "Não foi possível identificar o disco do sistema.";
-    return mountEfi(Disk{boot, {}, 0, {}});
+    return changeMacEfi(Disk{boot, {}, 0, {}}, path, true);
 }
 
 QVariantList efiPartitionsOf(const Disk &disk);  // defined below
@@ -363,7 +389,7 @@ static QString dataVolumeMount(const Disk &disk) {
         for (const auto &value : item.toMap().value("Partitions").toList()) {
             const auto part = value.toMap();
             const QString id = part.value("DeviceIdentifier").toString();
-            if (id.isEmpty() || id == disk.id || part.value("Content") == "EFI")
+            if (parentDisk(id) != disk.id || id == disk.id || part.value("Content") == "EFI")
                 continue;
             QString e;
             auto info = dictionary(execute(diskutil, {"info", "-plist", id}), e);
@@ -373,11 +399,41 @@ static QString dataVolumeMount(const Disk &disk) {
                 info = dictionary(execute(diskutil, {"info", "-plist", id}), e);
                 mount = info.value("MountPoint").toString();
             }
-            if (!mount.isEmpty())
+            if (mount.startsWith("/Volumes/") && info.value("DeviceIdentifier") == id
+                && QFileInfo(mount).canonicalFilePath() == mount)
                 return mount;
         }
     }
     return {};
+}
+
+// Only invoke Apple's signed tool inside an installed full installer.
+QString installMac(const Job &job) {
+    const QString app = job.file;
+    const QString tool = app + "/Contents/Resources/createinstallmedia";
+    if (!QRegularExpression("^/Applications/Install macOS [^/]+[.]app$").match(app).hasMatch()
+        || QFileInfo(tool).canonicalFilePath() != tool || !QFileInfo(tool).isExecutable())
+        return "Instale o instalador completo da Apple em Aplicativos.";
+    for (const QString &path : {app, tool}) {
+        const auto check = runBoundedProgram("/usr/bin/codesign",
+            {"--verify", "--strict", "-R=anchor apple", path}, 120000);
+        if (!check.isEmpty())
+            return "Assinatura Apple inválida. " + check;
+    }
+    QString error;
+    const auto inventory = externalDisks(error);
+    if (!error.isEmpty())
+        return error;
+    error = validate(job, inventory);
+    if (!error.isEmpty())
+        return error;
+    error = runBounded({"eraseDisk", "JHFS+", "GCPINSTALL", "GPT", job.disk.id}, 300000);
+    if (!error.isEmpty())
+        return error;
+    const auto volume = dataVolumeMount(job.disk);
+    if (volume.isEmpty() || !QFileInfo(volume).fileName().startsWith("GCPINSTALL"))
+        return "Volume de instalação indisponível.";
+    return runBoundedProgram(tool, {"--volume", volume, "--nointeraction"}, 7200000);
 }
 
 // Erases the disk as FAT32/GPT and copies an OpenCore EFI folder onto it so the
@@ -455,7 +511,7 @@ QString createWindowsUsb(const Disk &disk, const QString &iso, const QString &op
                "(no Terminal: brew install wimlib) para dividi-la e caber em FAT32, e tente de novo.";
     }
 
-    // Erase the stick FAT32/GPT (formatExternal force-unmounts first).
+    // Erase the stick FAT32/GPT (formatExternal unmounts first).
     error = formatExternal(disk, "FAT32");
     if (!error.isEmpty()) {
         release();

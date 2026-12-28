@@ -8,6 +8,8 @@ ColumnLayout {
     id: page
     spacing: 14
     signal start()
+    readonly property bool mac: Qt.platform.os === "osx" || Qt.platform.os === "macos"
+    readonly property bool windows: Qt.platform.os === "windows"
     readonly property string table: tableBox.currentIndex === 0 ? "gpt" : "mbr"
     readonly property string fs: ["fat32", "exfat", "ntfs", "ext4", "btrfs"][fsBox.currentIndex]
     readonly property string label: labelField.text
@@ -23,7 +25,7 @@ ColumnLayout {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: 2
+            columns: page.width < 610 ? 1 : 2
             columnSpacing: 16
             rowSpacing: 10
 
@@ -33,7 +35,7 @@ ColumnLayout {
                 objectName: "tableBox"
                 Layout.fillWidth: true
                 Material.roundedScale: theme.radius
-                enabled: !backend.busy
+                enabled: !backend.busy && !page.windows
                 model: [qsTr("GPT — modern computers (UEFI)"), qsTr("MBR — older computers, TVs, cars, cameras")]
             }
 
@@ -44,7 +46,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Material.roundedScale: theme.radius
                 enabled: !backend.busy
-                model: ["FAT32", "exFAT", "NTFS", "ext4", "btrfs"]
+                model: page.mac || page.windows ? ["FAT32", "exFAT"] : ["FAT32", "exFAT", "NTFS", "ext4", "btrfs"]
                 currentIndex: 1
             }
 
@@ -55,8 +57,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Material.roundedScale: theme.radius
                 enabled: !backend.busy
-                text: "USB"
-                maximumLength: 32
+                text: page.windows ? "GCPUSB" : "USB"
+                readOnly: page.windows
+                maximumLength: page.mac ? 11 : 32
                 selectByMouse: true
             }
         }
