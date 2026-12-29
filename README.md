@@ -5,7 +5,7 @@
 **Um canivete suíço para pendrives, cartões e discos — simples, em português e com visual do seu desktop.**
 
 [![Licença: GPL v3](https://img.shields.io/badge/Licença-GPLv3-blue.svg)](LICENSE)
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.1.0-green.svg)](../../releases/latest)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.3.1-green.svg)](../../releases/latest)
 [![Plataformas](https://img.shields.io/badge/plataformas-Linux%20%7C%20macOS%20%7C%20Windows-blue.svg)](#instalação)
 
 ![Gravar imagem](docs/screenshots/01-gravar.png)
@@ -18,14 +18,15 @@
 
 Gravar uma ISO, formatar um cartão, clonar um disco, fazer backup, reparar um pendrive que parou de montar — e até preparar a instalação do macOS num PC (Hackintosh). O aplicativo filtra o disco do sistema na seleção do destino. Confira a unidade escolhida antes de gravar.
 
-## 1.1.0 para macOS e Windows
+## Novidades da versão 1.3.1
 
-Selecione um disco externo para gravar uma imagem bruta, formatar em exFAT ou FAT32 com GPT, fazer backup ou recuperar dados. Para clonar, selecione **primeiro o destino**, clique em **Clonar para cá** e escolha a origem. Confira o modelo, a capacidade e o identificador antes de confirmar. Gravação, formatação e clonagem apagam dados no destino.
+- **Backup e restauração da EFI do OpenCore** no macOS, Windows e Linux. O aplicativo verifica os arquivos com SHA-256 e preserva a pasta anterior ao restaurar. Guarde o backup em outra unidade e use somente uma cópia confiável do mesmo computador.
+- **macOS** — A formatação verifica o destino na sessão do usuário. A montagem da EFI abre a pasta no Finder sem esperar pela busca em todos os discos. Para criar uma mídia de instalação da Apple, selecione um instalador completo em Aplicativos.
+- **Windows** — Escolha GPT ou MBR, defina o rótulo e formate em exFAT, NTFS ou FAT32 até 32 GiB. A montagem identifica a partição EFI selecionada.
+- **Linux** — A montagem funciona independentemente do idioma do desktop. O aplicativo verifica as ferramentas de particionamento antes da formatação.
+- **Nos três sistemas** — Selecione imagens locais do Linux e do Windows em Downloads. O layout se adapta a janelas menores.
 
-- **Gravar imagem** copia setores de IMG, RAW, BIN, DD ou ISO. A imagem precisa ser inicializável por cópia direta para dar boot. Descompacte a imagem antes de gravar. O aplicativo relê o destino para comparar o SHA-256.
-- **Backup** salva um novo arquivo IMG em outra unidade. **Recuperar imagem** tenta ler novamente blocos com falhas, preenche trechos irrecuperáveis com zeros e registra posição e tamanho em bytes em um CSV. Arquivos com extensão `.partial` indicam uma cópia incompleta.
-- **Montar EFI** procura a partição EFI do disco externo. Em **OpenCore e kexts**, abra a pasta EFI para conferir referências, organizar kexts, editar boot-args ou restaurar uma cópia do config.plist.
-- **Criar EFI Intel** baixa OpenCore e prepara uma EFI em uma pasta vazia, conforme o perfil do PC Intel escolhido. Confira GPU, áudio, rede e portas USB do computador de destino antes de iniciar. **Diagnóstico de hardware** consulta os componentes da máquina atual.
+[Notas e código-fonte da versão 1.3.1](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/tag/v1.3.1)
 
 ## Funcionalidades da edição Linux
 
@@ -53,11 +54,11 @@ Selecione um disco externo para gravar uma imagem bruta, formatar em exFAT ou FA
 
 ### macOS e Windows
 
-Escolha o instalador da **[versão 1.1.0](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/tag/v1.1.0)** para o seu computador.
+Escolha o instalador da **[versão 1.3.1](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/tag/v1.3.1)** para o seu computador.
 
-- **[Mac Intel](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-macOS-x86_64.dmg)** — abra o DMG x86_64 e arraste o aplicativo para Aplicativos.
-- **[Mac com chip Apple](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-macOS-arm64.dmg)** — use o DMG arm64 universal e arraste o aplicativo para Aplicativos. A versão 1.1.0 foi testada em Mac Intel e teve as duas arquiteturas verificadas. Ainda falta executar a versão final em Apple Silicon. Os dois pacotes para Mac usam assinatura local de desenvolvimento e ainda dependem de notarização para distribuição pública.
-- **[Windows x64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/GCP-USB-TOOLS-Windows-x64-Setup.exe)** — abra o instalador Setup.exe e siga o assistente. A instalação vale para o usuário atual.
+- **[Mac Intel](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/GCP-USB-TOOLS-macOS-x86_64.dmg)** — abra o DMG x86_64 e arraste o aplicativo para Aplicativos.
+- **[Mac com chip Apple](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/GCP-USB-TOOLS-macOS-arm64.dmg)** — use o DMG arm64 universal e arraste o aplicativo para Aplicativos. A versão 1.3.1 foi testada em Mac Intel e teve as duas arquiteturas verificadas. Ainda falta executar a versão final em Apple Silicon. Os dois pacotes para Mac usam assinatura local de desenvolvimento e não têm notarização da Apple.
+- **[Windows x64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/GCP-USB-TOOLS-Windows-x64-Setup.exe)** — abra o instalador Setup.exe e siga o assistente. A instalação vale para o usuário atual.
 
 O instalador Windows ainda não tem assinatura comercial. O sistema solicita autorização administrativa nas operações de disco. Os testes usaram discos virtuais. Ainda falta validar a gravação e o boot em mídia física. Teste primeiro com discos descartáveis.
 
@@ -65,7 +66,7 @@ O instalador Windows ainda não tem assinatura comercial. O sistema solicita aut
 
 > Requisitos: um Linux recente com **Qt 6.8 com Qt Quick e SVG**, **udisks2** e **polkit** (presentes na maioria das distribuições).
 
-1. Baixe a [versão 1.1.0 para Linux x86_64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.1.0/gcp-usb-tools-1.1.0-linux-x86_64.tar.gz).
+1. Baixe a [versão 1.3.1 para Linux x86_64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/gcp-usb-tools-1.3.1-linux-x86_64.tar.gz).
 2. Extraia e rode o instalador:
    ```bash
    tar -xf gcp-usb-tools-*-linux-x86_64.tar.gz
@@ -80,7 +81,7 @@ Para remover: `./desinstalar.sh` (ou o atalho de desinstalação no menu).
 
 Ao abrir, o aplicativo consulta a versão estável do GitHub. Você também pode clicar em **Verificar atualizações**. Quando há uma versão nova para o sistema, o aplicativo oferece o download, confere a integridade do pacote e instala a atualização. No Linux, clique em **Reiniciar agora** ao terminar. No Windows e no macOS, o aplicativo reinicia após a atualização.
 
-Quem usa a versão 1.0.1 no Linux ou a 1.1.0-rc.1 pode atualizar pelo aplicativo sem desinstalar a versão anterior.
+Nas versões com atualizador integrado, use **Verificar atualizações** para instalar a 1.3.1.
 
 ![Aviso de atualização](docs/screenshots/05-atualizacao.png)
 
@@ -96,8 +97,8 @@ Quem usa a versão 1.0.1 no Linux ou a 1.1.0-rc.1 pode atualizar pelo aplicativo
 | Sistema | Situação |
 |---|---|
 | 🐧 **Linux (x86_64)** | ✅ Suportado |
-| Windows x64 | 1.1.0 |
-| macOS Intel e Apple Silicon | 1.1.0 |
+| Windows x64 | 1.3.1 |
+| macOS Intel e Apple Silicon | 1.3.1 |
 
 ## Licença
 
