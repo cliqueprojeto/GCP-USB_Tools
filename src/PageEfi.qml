@@ -56,8 +56,9 @@ ColumnLayout {
                 }
                 AppIcon {
                     name: "chip"
+                    objectName: "efiPartitionIcon"
                     color: partRow.modelData.mountpoint ? theme.accent : (theme.colors.muted || theme.foreground)
-                    Layout.preferredWidth: 3702
+                    Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
                 }
                 ColumnLayout {
@@ -265,7 +266,7 @@ ColumnLayout {
                             text: (kextRow.index + 1) + "."
                             color: theme.colors.muted || theme.foreground
                             font.pixelSize: 12
-                            Layout.preferredWidth: 3706
+                            Layout.preferredWidth: Math.max(26, implicitWidth)
                         }
                         Label {
                             Layout.fillWidth: true

@@ -15,7 +15,7 @@ endif()
 
 # The premium QML interface, the same pages as the Linux edition.
 add_executable(gcp-usb-tools MACOSX_BUNDLE
-    ../desktop/qmain.cpp ../desktop/desktopbackend.cpp ../desktop/theme.cpp ../desktop/theme_mac.mm
+    ../src/hardwarereport.cpp ../desktop/qmain.cpp ../desktop/desktopbackend.cpp ../desktop/theme.cpp ../desktop/theme_mac.mm
     ../desktop/desktopfilepicker.cpp ../desktop/hwscan_mac.mm ../src/translator.cpp
     ../src/aiassistant.cpp ../src/resources.qrc gcp-usb-tools.icns)
 set_source_files_properties(gcp-usb-tools.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
@@ -29,8 +29,8 @@ set_target_properties(gcp-usb-tools PROPERTIES
     MACOSX_BUNDLE_ICON_FILE "gcp-usb-tools.icns"
     MACOSX_BUNDLE_GUI_IDENTIFIER "br.com.gestaoculturalpro.gcp-usb-tools"
     MACOSX_BUNDLE_COPYRIGHT "Bruno Albertini | Gestão Cultural Pro"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.3.1"
-    MACOSX_BUNDLE_BUNDLE_VERSION "1.3.1")
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.3.2"
+    MACOSX_BUNDLE_BUNDLE_VERSION "1.3.2")
 
 add_executable(mac_storage_tests storage_tests.cpp)
 target_link_libraries(mac_storage_tests PRIVATE mac_storage Qt6::Test)
@@ -46,3 +46,5 @@ target_link_libraries(virtual_disk_test PRIVATE mac_storage)
 if(APPLE)
     add_test(NAME user_session_format COMMAND virtual_disk_test --format-only)
 endif()
+
+include(../tests/hardware.cmake)

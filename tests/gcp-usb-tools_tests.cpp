@@ -1,3 +1,5 @@
+#include "hardwarereport.h"
+#include "portalfilepicker.h"
 #include "efisnapshot.h"
 #include <QDir>
 #include <QFile>
@@ -972,6 +974,20 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void reportFormats() {
+        QTemporaryDir dir;
+        QVariantList rows{QVariantMap{{"name","CPU"}, {"body", QString("áudio <script> & GPU\n").repeated(175)}}};
+        for (const QString &ext : QStringList{"pdf","md","txt","htm"}) {
+            QFile f(dir.filePath("report."+ext));
+            QVERIFY(HardwareReport::writeReport(f.fileName(),ext,rows));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            const auto data = f.readAll();
+            if (ext == "pdf") QVERIFY(data.startsWith("%PDF") && data.contains("%%EOF"));
+            else if (ext == "htm") QVERIFY(data.count("&lt;script&gt;") == 175 && !data.contains("<script>"));
+            else QCOMPARE(data.count("áudio"),175);
+        }
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -990,6 +1006,9 @@ private slots:
             for (const auto &error : errors)
                 warnings << error.toString();
         });
+        PortalFilePicker picker;
+        HardwareReport report(&picker);
+        engine.rootContext()->setContextProperty("hardwareReport", &report);
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
@@ -1009,6 +1028,18 @@ private slots:
         auto *title = item(window->contentItem(), "pageTitle");
         QVERIFY(title);
         QCOMPARE(title->property("text").toString(), QString("Write image"));
+        auto *list = item(window->contentItem(), "osDistribution");
+        QVERIFY(list && list->property("count").toInt() >= 12);
+        window->setProperty("page", 3);
+        auto *chip = item(window->contentItem(), "efiPartitionIcon");
+        QVERIFY(chip);
+        for (int width : {820, 1908}) {
+            window->resize(width, 800);
+            QTRY_VERIFY(chip->width() == 22 && chip->height() == 22);
+        }
+        window->setProperty("page", 11);
+        QCOMPARE(title->property("text").toString(), QString("Hardware"));
+        window->setProperty("page", 0);
         QTest::keyClick(window, Qt::Key_2);
         QCOMPARE(title->property("text").toString(), QString("Format"));
         auto *confirm = window->findChild<QObject *>("confirmErase");

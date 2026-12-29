@@ -5,6 +5,11 @@ on:
 permissions:
   contents: read
 jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/catalog.cjs --live
   macos:
     uses: ./.github/workflows/macos.yml
   windows:
@@ -43,8 +48,50 @@ jobs:
           name: GCP-USB-TOOLS-Linux-x64
           path: dist/*.tar.gz*
           if-no-files-found: error
+  packages:
+    needs: linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GCP-USB-TOOLS-Linux-x64
+          path: dist
+      - name: Construir e comparar os pacotes
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo debian:trixie-slim bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends rpm rpm2cpio cpio binutils desktop-file-utils xz-utils
+            bin/package-linux dist/*.tar.gz'
+      - name: Testar a instalação, a interface e a remoção no Fedora
+        run: |
+          docker run --rm -v "$PWD/dist:/pkgs:ro" fedora:latest bash -ec '
+            cat /etc/fedora-release
+            dnf -y --setopt=install_weak_deps=False install /pkgs/*.rpm
+            gcp-usb-tools --version
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT=/tmp/window.png timeout 30 gcp-usb-tools
+            test -s /tmp/window.png
+            dnf -y remove gcp-usb-tools
+            test ! -e /usr/bin/gcp-usb-tools'
+      - name: Testar a instalação, a interface e a remoção no Debian
+        run: |
+          docker run --rm -v "$PWD/dist:/pkgs:ro" -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends /pkgs/*.deb
+            gcp-usb-tools --version
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT=/tmp/window.png timeout 30 gcp-usb-tools
+            test -s /tmp/window.png
+            apt-get purge -y gcp-usb-tools
+            test ! -e /usr/bin/gcp-usb-tools'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS-linux-packages
   draft:
-    needs: [macos, windows, linux]
+    needs: [macos, windows, packages, catalog]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -54,7 +101,7 @@ jobs:
         with:
           path: packages
           merge-multiple: true
-      - name: Anexar os quatro pacotes ao rascunho
+      - name: Anexar os seis pacotes ao rascunho
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,7 +117,8 @@ jobs:
             test "$(gh release view "$tag" --json isDraft,isPrerelease --jq '.isDraft and .isPrerelease')" = true
           fi
           linux="gcp-usb-tools-${tag#v}-linux-x86_64.tar.gz"
-          packages=("$linux" GCP-USB-TOOLS-macOS-{x86_64,arm64}.dmg GCP-USB-TOOLS-Windows-x64-Setup.exe)
+          sha256sum -c SHA256SUMS-linux-packages
+          packages=("$linux" *.deb *.rpm GCP-USB-TOOLS-macOS-{x86_64,arm64}.dmg GCP-USB-TOOLS-Windows-x64-Setup.exe)
           sha256sum -c *.sha256
           sha256sum "${packages[@]}" > SHA256SUMS
           gh release upload "$tag" "${packages[@]}" "$linux.sha256" SHA256SUMS

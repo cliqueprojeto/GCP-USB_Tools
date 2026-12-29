@@ -19,7 +19,7 @@ endif()
 # The premium QML interface, the same pages as the Linux and macOS editions,
 # driven by the native DesktopBackend (PowerShell/CIM/diskpart under the hood).
 add_executable(gcp-usb-tools WIN32
-    ../desktop/qmain.cpp ../desktop/desktopbackend.cpp ../desktop/theme.cpp
+    ../src/hardwarereport.cpp ../desktop/qmain.cpp ../desktop/desktopbackend.cpp ../desktop/theme.cpp
     ../desktop/desktopfilepicker.cpp ../desktop/hwscan_win.cpp ../src/translator.cpp
     ../src/aiassistant.cpp ../src/resources.qrc)
 target_link_libraries(gcp-usb-tools PRIVATE windows_storage
@@ -35,3 +35,5 @@ add_test(NAME operations_tests COMMAND operations_tests)
 
 add_executable(virtual_disk_test ../desktop/virtual_disk_test.cpp)
 target_link_libraries(virtual_disk_test PRIVATE windows_storage)
+
+include(../tests/hardware.cmake)

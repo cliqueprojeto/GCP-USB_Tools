@@ -7,8 +7,13 @@ case "$arch" in
   x86_64|arm64) ;;
   *) echo "Arquitetura inválida" >&2; exit 2 ;;
 esac
+targets=$arch
+# Build both slices on Intel so ctest can execute the same bundle.
+if [[ "$arch" == arm64 && "$(uname -m)" == x86_64 ]]; then
+    targets="x86_64;arm64"
+fi
 build="build/mac-$arch"
-cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch"
+cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$targets"
 cmake --build "$build" --parallel 3
 ctest --test-dir "$build" --output-on-failure --no-tests=error
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
@@ -20,6 +25,13 @@ app="$stage/gcp-usb-tools.app"
 ditto "$build/macos/gcp-usb-tools.app" "$app"
 macdeployqt "$app" -qmldir="$PWD/src" -always-overwrite
 lipo "$app/Contents/MacOS/gcp-usb-tools" -verify_arch "$arch"
+if [[ "$targets" == *";"* ]]; then
+    find "$app/Contents" -type f | while IFS= read -r component; do
+        if file -b "$component" | grep -q Mach-O; then
+            lipo "$component" -verify_arch arm64 x86_64
+        fi
+    done
+fi
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 "$app/Contents/MacOS/gcp-usb-tools" --check-installation

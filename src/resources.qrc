@@ -19,6 +19,8 @@
         <file alias="PageFormat.qml">PageFormat.qml</file>
         <file alias="PageMac.qml">PageMac.qml</file>
         <file alias="PageWrite.qml">PageWrite.qml</file>
+        <file alias="PageHardware.qml">PageHardware.qml</file>
+        <file alias="Catalog.js">Catalog.js</file>
         <file alias="PanelCard.qml">PanelCard.qml</file>
         <file alias="QuietButton.qml">QuietButton.qml</file>
         <file alias="StatusBar.qml">StatusBar.qml</file>

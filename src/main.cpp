@@ -22,6 +22,7 @@
 #include "efibuild.h"
 #include "efimanager.h"
 #include "hackmatch.h"
+#include "hardwarereport.h"
 #include "helper.h"
 #include "hwscan.h"
 #include "macosdownload.h"
@@ -39,7 +40,7 @@ int main(int argc, char *argv[]) {
     }
     if (argc > 1 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "--help") == 0)) {
         // Keep this version in step with setApplicationVersion below.
-        std::puts("gcp-usb-tools 1.3.1 — Bruno Albertini | Gestão Cultural Pro\n"
+        std::puts("gcp-usb-tools 1.3.2 — Bruno Albertini | Gestão Cultural Pro\n"
                   "Usage: gcp-usb-tools [--write | --mount | --extract | --hash] [image]\n"
                   "  --write       open the image on the Write page\n"
                   "  --mount       mount the image read-only and open it in Files\n"
@@ -99,7 +100,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("gcp-usb-tools");
-    app.setApplicationVersion("1.3.1");
+    app.setApplicationVersion("1.3.2");
     app.setOrganizationName("Gestão Cultural Pro");
 
     // Matches the window to gcp-usb-tools.desktop, so the compositor (Wayland
@@ -133,7 +134,9 @@ int main(int argc, char *argv[]) {
             backend.setImagePath(QFileInfo(argument).absoluteFilePath());
     }
 
+    HardwareReport hardware(&picker);
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("hardwareReport", &hardware);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     // Texts built in C++ are worded again in the new language.
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::stateChanged);

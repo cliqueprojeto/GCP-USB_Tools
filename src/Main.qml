@@ -36,7 +36,8 @@ ApplicationWindow {
         { icon: "wrench", title: qsTr("Repair & Recover"), subtitle: qsTr("Fix a drive that won't open and recover deleted or lost files.") },
         { icon: "lock", title: qsTr("Password"), subtitle: qsTr("Recover a forgotten password for your own locked file.") },
         { icon: "laptop", title: qsTr("Hackintosh"), subtitle: qsTr("Check if this computer can run macOS, and what it needs.") },
-        { icon: "spark", title: qsTr("AI assistant"), subtitle: qsTr("Set up any AI provider and get help with Hackintosh, kexts, config.plist, fixing problems, optimizing and recovering.") }
+        { icon: "spark", title: qsTr("AI assistant"), subtitle: qsTr("Set up any AI provider and get help with Hackintosh, kexts, config.plist, fixing problems, optimizing and recovering.") },
+        { icon: "chip", title: "Hardware", subtitle: qsTr("Inspect this computer and export a system report.") }
     ]
     // The tools gathered into groups for the sidebar; each number is an index
     // into pages above, so the pages and shortcuts keep their order.
@@ -44,6 +45,7 @@ ApplicationWindow {
         { title: qsTr("Drive & media"), items: [0, 1, 5, 4, 7] },
         { title: qsTr("Disk images"), items: [6] },
         { title: qsTr("Hackintosh"), items: [9, 2, 3] },
+        { title: qsTr("System"), items: [11] },
         { title: qsTr("Files"), items: [8] },
         { title: qsTr("Assistant"), items: [10] }
     ]
@@ -417,6 +419,13 @@ ApplicationWindow {
                     ScrollPage {
                         PageAssistant {
                             id: assistantPage
+                            anchors.fill: parent
+                            anchors.margins: win.gutter
+                            anchors.topMargin: 10
+                        }
+                    }
+                    ScrollPage {
+                        PageHardware {
                             anchors.fill: parent
                             anchors.margins: win.gutter
                             anchors.topMargin: 10

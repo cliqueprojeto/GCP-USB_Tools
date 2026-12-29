@@ -21,7 +21,7 @@ if(APPLE OR GCP_MACOS_PREVIEW)
   return()
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Concurrent Qml Quick QuickControls2 DBus Test)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -30,7 +30,7 @@ list(REMOVE_ITEM gcp-usb-tools_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(gcp-usb-tools_core STATIC ${gcp-usb-tools_sources})
 target_include_directories(gcp-usb-tools_core PUBLIC src)
 target_link_libraries(gcp-usb-tools_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 target_compile_options(gcp-usb-tools_core PUBLIC -Wall -Wextra)
 
 add_executable(gcp-usb-tools src/main.cpp src/resources.qrc)
@@ -53,3 +53,5 @@ install(FILES share/gcp-usb-tools.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/a
 install(FILES share/gcp-usb-tools-servicemenu.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/kio/servicemenus)
 install(FILES share/gcp-usb-tools.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/gcp-usb-tools)
+
+include(tests/hardware.cmake)
