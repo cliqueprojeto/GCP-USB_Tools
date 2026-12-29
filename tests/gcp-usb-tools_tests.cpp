@@ -1,3 +1,6 @@
+#include "hardwarereport.h"
+#include "portalfilepicker.h"
+#include "efisnapshot.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -30,6 +33,7 @@
 #include "opencore.h"
 #include "plist.h"
 #include "theme.h"
+#include "aiassistant.h"
 #include "translator.h"
 #include "updater.h"
 
@@ -530,6 +534,54 @@ private slots:
         QVERIFY(kinds.contains("missing-acpi"));
     }
 
+    void localInstallerSelection() {
+        QTemporaryDir dir;
+        QByteArray image(4096, 0);
+        image[510] = 0x55;
+        image[511] = char(0xaa);
+        QVERIFY(write(dir.filePath("ubuntu-24.04.img"), image));
+        QVERIFY(write(dir.filePath("Win11.iso"), image));
+        QVERIFY(write(dir.filePath("incomplete.iso"), "small"));
+        const auto linuxList = ImageInfo::localInstallers("Linux", dir.path());
+        QCOMPARE(linuxList.size(), 1);
+        QCOMPARE(linuxList.first().toMap().value("name").toString(), "ubuntu-24.04.img");
+        QCOMPARE(ImageInfo::localInstallers("Windows", dir.path()).size(), 1);
+        Backend backend(nullptr, false);
+        backend.selectInstaller("Windows", dir.filePath("Win11.iso"));
+        QVERIFY(backend.windowsMode());
+        backend.selectInstaller("Linux", {});
+        QVERIFY(!backend.windowsMode());
+        QVERIFY(backend.image().isEmpty());
+    }
+
+    void fullEfiRoundTrip() {
+        QTemporaryDir dir;
+        const QString efi = makeEfi(dir.path());
+        QVERIFY(write(efi + "/OC/OpenCore.efi", "loader"));
+        QVERIFY(write(efi + "/.hidden", "hidden"));
+        QVERIFY(QDir().mkpath(efi + "/Microsoft/Boot"));
+        QVERIFY(write(efi + "/Microsoft/Boot/bootmgfw.efi", "windows"));
+        QTemporaryDir backups;
+        QVERIFY(!EfiSnapshot::save(efi, efi + "/OC").error.isEmpty());
+        const auto saved = EfiSnapshot::save(efi, backups.path());
+        QVERIFY2(saved.error.isEmpty(), qPrintable(saved.error));
+        QVERIFY(write(efi + "/after.txt", "new"));
+        const auto restored = EfiSnapshot::restore(saved.path, efi);
+        QVERIFY2(restored.error.isEmpty(), qPrintable(restored.error));
+        QVERIFY(QFileInfo::exists(restored.path + "/after.txt"));
+        QVERIFY(!QFileInfo::exists(efi + "/after.txt"));
+        QVERIFY(QFileInfo::exists(efi + "/.hidden"));
+        QVERIFY(QFileInfo::exists(efi + "/Microsoft/Boot/bootmgfw.efi"));
+        QCOMPARE(OpenCore::kexts(efi, nullptr).size(), 2);
+        QVERIFY(write(saved.path + "/EFI/OC/OpenCore.efi", "tampered"));
+        QVERIFY(!EfiSnapshot::restore(saved.path, efi).error.isEmpty());
+        QFile loader(efi + "/OC/OpenCore.efi");
+        QVERIFY(loader.open(QIODevice::ReadOnly));
+        QCOMPARE(loader.readAll(), QByteArray("loader"));
+        QVERIFY(QFile::link(efi + "/OC/OpenCore.efi", efi + "/alias"));
+        QVERIFY(!EfiSnapshot::save(efi, backups.path()).error.isEmpty());
+    }
+
     void efiManagerReportsInPlainWords() {
         QTemporaryDir dir;
         makeEfi(dir.path());
@@ -922,6 +974,20 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void reportFormats() {
+        QTemporaryDir dir;
+        QVariantList rows{QVariantMap{{"name","CPU"}, {"body", QString("áudio <script> & GPU\n").repeated(175)}}};
+        for (const QString &ext : QStringList{"pdf","md","txt","htm"}) {
+            QFile f(dir.filePath("report."+ext));
+            QVERIFY(HardwareReport::writeReport(f.fileName(),ext,rows));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            const auto data = f.readAll();
+            if (ext == "pdf") QVERIFY(data.startsWith("%PDF") && data.contains("%%EOF"));
+            else if (ext == "htm") QVERIFY(data.count("&lt;script&gt;") == 175 && !data.contains("<script>"));
+            else QCOMPARE(data.count("áudio"),175);
+        }
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -932,6 +998,7 @@ private slots:
         backend.applyLsblk(machine);
         EfiManager efi;
         Updater updater("1.0.0");
+        AiAssistant ai;
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -939,11 +1006,15 @@ private slots:
             for (const auto &error : errors)
                 warnings << error.toString();
         });
+        PortalFilePicker picker;
+        HardwareReport report(&picker);
+        engine.rootContext()->setContextProperty("hardwareReport", &report);
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.rootContext()->setContextProperty("efi", &efi);
         engine.rootContext()->setContextProperty("updater", &updater);
+        engine.rootContext()->setContextProperty("ai", &ai);
         engine.rootContext()->setContextProperty("appVersion", QString("1.0.0"));
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -957,6 +1028,18 @@ private slots:
         auto *title = item(window->contentItem(), "pageTitle");
         QVERIFY(title);
         QCOMPARE(title->property("text").toString(), QString("Write image"));
+        auto *list = item(window->contentItem(), "osDistribution");
+        QVERIFY(list && list->property("count").toInt() >= 12);
+        window->setProperty("page", 3);
+        auto *chip = item(window->contentItem(), "efiPartitionIcon");
+        QVERIFY(chip);
+        for (int width : {820, 1908}) {
+            window->resize(width, 800);
+            QTRY_VERIFY(chip->width() == 22 && chip->height() == 22);
+        }
+        window->setProperty("page", 11);
+        QCOMPARE(title->property("text").toString(), QString("Hardware"));
+        window->setProperty("page", 0);
         QTest::keyClick(window, Qt::Key_2);
         QCOMPARE(title->property("text").toString(), QString("Format"));
         auto *confirm = window->findChild<QObject *>("confirmErase");

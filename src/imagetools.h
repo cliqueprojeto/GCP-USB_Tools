@@ -28,8 +28,11 @@ QString unmount(const QString &loop);
 QVariantList attached();
 
 // Copies a folder tree, counting bytes for the progress bar. Returns an
-// error, or "" when done; stops early when cancelled.
-QString copyTree(const QString &from, const QString &to, const std::atomic_bool &cancelled, const Progress &progress);
+// error, or "" when done; stops early when cancelled. Files larger than
+// skipAbove (when > 0) are left out, for a caller that writes them another way
+// (e.g. an install.wim split to fit FAT32).
+QString copyTree(const QString &from, const QString &to, const std::atomic_bool &cancelled,
+                 const Progress &progress, qint64 skipAbove = 0);
 // Mounts the image, copies all it holds into `to`, and lets it go again.
 QString extract(const QString &image, const QString &to, const std::atomic_bool &cancelled, const Progress &progress);
 // Decompresses image.img.xz (gz, zst, bz2) into `to`.

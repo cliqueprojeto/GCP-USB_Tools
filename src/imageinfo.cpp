@@ -1,3 +1,5 @@
+#include "osdetect.h"
+#include <QDir>
 #include "imageinfo.h"
 
 #include <QFile>
@@ -91,4 +93,29 @@ QStringList ImageInfo::decompressor(const QString &compression, const QString &p
     if (compression == "bz2")
         return {"bzip2", "-dc", "--", path};
     return {};
+}
+
+QVariantList ImageInfo::localInstallers(const QString &family, const QString &folder) {
+    QVariantList result;
+    const bool apple = family == "macOS";
+    const auto base = apple ? QString("/Applications") : folder;
+    if (base.isEmpty())
+        return {};
+    const QDir dir(base);
+    const QStringList patterns = apple ? QStringList{"Install macOS *.app"} : QStringList{"*.iso", "*.img", "*.raw"};
+    for (const auto &file : dir.entryInfoList(patterns, apple ? QDir::Dirs : QDir::Files, QDir::Name)) {
+        const auto path = file.absoluteFilePath();
+        if (apple) {
+            if (!QFileInfo(path + "/Contents/Resources/createinstallmedia").isExecutable())
+                continue;
+        } else {
+            const auto image = ImageInfo::inspect(path);
+            const bool windows = image.value("windows").toBool()
+                || OsDetect::fromNames(image.value("volumeLabel").toString(), file.fileName()).value("os") == "windows";
+            if (windows != (family == "Windows") || (!windows && !image.value("hybrid").toBool()))
+                continue;
+        }
+        result << QVariantMap{{"name", file.fileName()}, {"path", path}};
+    }
+    return result;
 }

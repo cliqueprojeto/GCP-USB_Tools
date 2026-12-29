@@ -41,7 +41,7 @@ Priority: optional
 Maintainer: Bruno Albertini | Gestão Cultural Pro <cliqueprojeto@gmail.com>
 Homepage: https://github.com/cliqueprojeto/GCP-USB_Tools
 Installed-Size: $size
-Depends: libc6 (>= 2.34), libstdc++6 (>= 11), libgcc-s1, libqt6core6t64 (>= 6.8), libqt6gui6, libqt6network6, libqt6dbus6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, qt6-qpa-plugins, qt6-svg-plugins, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-effects, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml, qml6-module-qtqml-workerscript, qml6-module-qtqml-models, udisks2, pkexec, polkitd, util-linux, fdisk, udev, dosfstools, exfatprogs, curl, tar, gzip
+Depends: libc6 (>= 2.34), libstdc++6 (>= 11), libgcc-s1, libqt6core6t64 (>= 6.8), libqt6concurrent6, libqt6gui6, libqt6network6, libqt6dbus6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, qt6-qpa-plugins, qt6-svg-plugins, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-effects, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml, qml6-module-qtqml-workerscript, qml6-module-qtqml-models, udisks2, pkexec, polkitd, util-linux, fdisk, udev, dosfstools, exfatprogs, curl, tar, gzip
 Recommends: qt6-wayland, libarchive-tools, parted, ntfs-3g, btrfs-progs, e2fsprogs, wimtools, zip, unzip, xz-utils, zstd, bzip2
 Description: GCP-USB-TOOLS — gerenciamento de pendrives e imagens
  Grava imagens inicializáveis, formata unidades e gerencia pastas EFI.
@@ -84,4 +84,3 @@ mkdir "$tmp/check"
 diff -qr "$tmp/check/usr" "$root/usr"
 install -m644 "$tmp/$deb" "$tmp/$rpm" "$out/"
 (cd "$out" && sha256sum "$deb" "$rpm" > SHA256SUMS-linux-packages)
-

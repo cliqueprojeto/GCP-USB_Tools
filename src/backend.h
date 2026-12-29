@@ -102,6 +102,8 @@ public:
 
     Q_INVOKABLE void refreshDrives();
     Q_INVOKABLE void chooseImage();
+    Q_INVOKABLE QVariantList localInstallers(const QString &family) const;
+    Q_INVOKABLE void selectInstaller(const QString &family, const QString &path);
     Q_INVOKABLE void chooseFolder(const QString &purpose);
     Q_INVOKABLE void chooseBackupTarget();
     // The chosen image, mounted read-only and opened in Files.

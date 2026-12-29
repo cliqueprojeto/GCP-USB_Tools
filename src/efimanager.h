@@ -34,6 +34,8 @@ public:
 
     Q_INVOKABLE bool open(const QString &path);
     Q_INVOKABLE void chooseFolder();
+    Q_INVOKABLE void chooseSnapshot(bool restore);
+    Q_INVOKABLE void confirmSnapshot(const QString &backup, const QString &target);
     Q_INVOKABLE void chooseKext();
     Q_INVOKABLE bool addKext(const QString &path);
     Q_INVOKABLE void setKextEnabled(int index, bool enabled);
@@ -46,6 +48,7 @@ public:
 
 signals:
     void changed();
+    void confirmRestore(const QString &backup, const QString &destination);
     void messageChanged();
 
 private:
@@ -54,6 +57,8 @@ private:
 
     QPointer<FilePicker> m_picker;
     QString m_efi;
+    QString m_snapshotTarget;
+    QByteArray m_snapshotDevice;
     QVariantList m_kexts;
     QString m_bootArgs;
     QString m_product;

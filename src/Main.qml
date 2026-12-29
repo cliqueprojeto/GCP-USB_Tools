@@ -5,10 +5,12 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1180
-    height: 800
-    minimumWidth: 940
-    minimumHeight: 640
+    readonly property bool compact: width < 1024
+    readonly property int gutter: compact ? 14 : 28
+    width: Math.min(1180, Screen.desktopAvailableWidth)
+    height: Math.min(800, Screen.desktopAvailableHeight)
+    minimumWidth: 820
+    minimumHeight: 560
     visible: true
     title: "GCP-USB-TOOLS"
     color: theme.background
@@ -22,7 +24,7 @@ ApplicationWindow {
     // 0 write 1 format 2 macOS stick 3 EFI 4 backup 5 clone 6 images 7 repair 8 password 9 hackintosh.
     property int page: 0
     readonly property bool dialogOpen: confirm.opened || support.opened || help.opened || quitAsk.opened
-    readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing || writePage.typing || passwordPage.typing
+    readonly property bool typing: dialogOpen || formatPage.typing || efiPage.typing || writePage.typing || passwordPage.typing || assistantPage.typing
     readonly property var pages: [
         { icon: "write", title: qsTr("Write image"), subtitle: qsTr("Bootable sticks from ISO and IMG files: Linux, Windows, utilities.") },
         { icon: "format", title: qsTr("Format"), subtitle: qsTr("Erase a drive and choose its file system.") },
@@ -33,7 +35,19 @@ ApplicationWindow {
         { icon: "folder", title: qsTr("Images"), subtitle: qsTr("Mount an image on this computer or extract what it holds.") },
         { icon: "wrench", title: qsTr("Repair & Recover"), subtitle: qsTr("Fix a drive that won't open and recover deleted or lost files.") },
         { icon: "lock", title: qsTr("Password"), subtitle: qsTr("Recover a forgotten password for your own locked file.") },
-        { icon: "laptop", title: qsTr("Hackintosh"), subtitle: qsTr("Check if this computer can run macOS, and what it needs.") }
+        { icon: "laptop", title: qsTr("Hackintosh"), subtitle: qsTr("Check if this computer can run macOS, and what it needs.") },
+        { icon: "spark", title: qsTr("AI assistant"), subtitle: qsTr("Set up any AI provider and get help with Hackintosh, kexts, config.plist, fixing problems, optimizing and recovering.") },
+        { icon: "chip", title: "Hardware", subtitle: qsTr("Inspect this computer and export a system report.") }
+    ]
+    // The tools gathered into groups for the sidebar; each number is an index
+    // into pages above, so the pages and shortcuts keep their order.
+    readonly property var groups: [
+        { title: qsTr("Drive & media"), items: [0, 1, 5, 4, 7] },
+        { title: qsTr("Disk images"), items: [6] },
+        { title: qsTr("Hackintosh"), items: [9, 2, 3] },
+        { title: qsTr("System"), items: [11] },
+        { title: qsTr("Files"), items: [8] },
+        { title: qsTr("Assistant"), items: [10] }
     ]
 
     Shortcut { sequence: "?"; enabled: !win.typing || help.opened; onActivated: help.opened ? help.close() : help.open() }
@@ -92,19 +106,20 @@ ApplicationWindow {
 
             // The sidebar: brand, the five tools, support and credits.
             Rectangle {
-                Layout.preferredWidth: 250
+                Layout.preferredWidth: win.compact ? 212 : 250
+                Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
                 color: theme.colors.dark_background || Qt.darker(theme.background, 1.2)
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 16
+                    anchors.margins: win.compact ? 9 : 14
                     spacing: 6
 
                     RowLayout {
                         spacing: 12
-                        Layout.bottomMargin: 18
-                        Layout.topMargin: 6
+                        Layout.bottomMargin: 12
+                        Layout.topMargin: 2
                         Image {
                             source: "qrc:/gcp-usb-tools.svg"
                             sourceSize: Qt.size(96, 96)
@@ -138,57 +153,84 @@ ApplicationWindow {
                         }
                     }
 
+                    // The tools, gathered into clear groups instead of one long
+                    // list, so each job is easy to find. The list scrolls on its
+                    // own when the window is short, so the footer is never cut off.
+                    ScrollView {
+                        id: navScroll
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                        ColumnLayout {
+                            width: navScroll.availableWidth
+                            spacing: 2
                     Repeater {
-                        model: win.pages
-                        delegate: Rectangle {
-                            id: nav
+                        model: win.groups
+                        delegate: ColumnLayout {
+                            id: group
                             required property var modelData
-                            required property int index
-                            objectName: "nav" + index
                             Layout.fillWidth: true
-                            implicitHeight: 44
-                            radius: Math.min(8, theme.radius)
-                            color: win.page === index ? (theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2))
-                                                      : (navHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent")
-                            HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: win.page = nav.index }
-                            Rectangle {
-                                visible: win.page === nav.index
-                                width: 3
-                                height: 22
-                                radius: 2
-                                color: theme.accent
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
+                            spacing: 2
+                            Label {
+                                text: group.modelData.title
+                                font.pixelSize: 11
+                                font.bold: true
+                                font.capitalization: Font.AllUppercase
+                                color: theme.colors.muted || theme.foreground
+                                Layout.topMargin: 9
+                                Layout.leftMargin: 8
+                                Layout.bottomMargin: 2
                             }
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 10
-                                spacing: 12
-                                AppIcon {
-                                    name: nav.modelData.icon
-                                    color: win.page === nav.index ? theme.accent : theme.foreground
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                }
-                                Label {
+                            Repeater {
+                                model: group.modelData.items
+                                delegate: Rectangle {
+                                    id: nav
+                                    required property int modelData
+                                    objectName: "nav" + modelData
+                                    readonly property int pageIndex: modelData
                                     Layout.fillWidth: true
-                                    text: nav.modelData.title
-                                    font.pixelSize: 14
-                                    font.bold: win.page === nav.index
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    text: nav.index + 1
-                                    font.pixelSize: 11
-                                    color: theme.colors.muted || theme.foreground
+                                    implicitHeight: 38
+                                    radius: Math.min(8, theme.radius)
+                                    color: win.page === pageIndex ? (theme.colors.selection || Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2))
+                                                              : (navHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.06) : "transparent")
+                                    HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: win.page = nav.pageIndex }
+                                    Rectangle {
+                                        visible: win.page === nav.pageIndex
+                                        width: 3
+                                        height: 22
+                                        radius: 2
+                                        color: theme.accent
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                    }
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 10
+                                        spacing: 12
+                                        AppIcon {
+                                            name: win.pages[nav.pageIndex].icon
+                                            color: win.page === nav.pageIndex ? theme.accent : theme.foreground
+                                            Layout.preferredWidth: 20
+                                            Layout.preferredHeight: 20
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: win.pages[nav.pageIndex].title
+                                            font.pixelSize: 14
+                                            font.bold: win.page === nav.pageIndex
+                                            elide: Text.ElideRight
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-
-                    Item { Layout.fillHeight: true }
+                        }
+                    }
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -196,7 +238,9 @@ ApplicationWindow {
                         QuietButton {
                             objectName: "supportButton"
                             Layout.fillWidth: true
-                            text: qsTr("Support the project")
+                            text: win.compact ? "" : qsTr("Support the project")
+                            ToolTip.text: qsTr("Support the project")
+                            ToolTip.visible: win.compact && hovered
                             iconName: "heart"
                             onClicked: support.open()
                         }
@@ -257,22 +301,22 @@ ApplicationWindow {
                 UpdateBanner {
                     objectName: "updateBanner"
                     Layout.fillWidth: true
-                    Layout.leftMargin: 28
-                    Layout.rightMargin: 28
+                    Layout.leftMargin: win.gutter
+                    Layout.rightMargin: win.gutter
                     Layout.topMargin: 16
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 28
-                    Layout.rightMargin: 28
+                    Layout.leftMargin: win.gutter
+                    Layout.rightMargin: win.gutter
                     Layout.topMargin: 22
                     Layout.bottomMargin: 8
                     spacing: 2
                     Label {
                         objectName: "pageTitle"
                         text: win.pages[win.page].title
-                        font.pixelSize: 24
+                        font.pixelSize: win.compact ? 20 : 24
                         font.bold: true
                     }
                     Label {
@@ -292,9 +336,9 @@ ApplicationWindow {
                         PageWrite {
                             id: writePage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
-                            onStart: confirm.ask(backend.windowsMode ? qsTr("Creating the Windows stick") : qsTr("Writing the image"),
+                            onStart: confirm.ask(writePage.image.kind === "apple" ? qsTr("Creating the macOS stick") : backend.windowsMode ? qsTr("Creating the Windows stick") : qsTr("Writing the image"),
                                                  () => backend.writeImage(writePage.verify))
                         }
                     }
@@ -302,7 +346,7 @@ ApplicationWindow {
                         PageFormat {
                             id: formatPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onStart: confirm.ask(qsTr("Formatting"), () => backend.formatDrive(formatPage.table, formatPage.fs, formatPage.label))
                         }
@@ -311,7 +355,7 @@ ApplicationWindow {
                         PageMac {
                             id: macPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onStart: confirm.ask(qsTr("Creating the macOS stick"), () => backend.createMacUsb())
                         }
@@ -320,14 +364,14 @@ ApplicationWindow {
                         PageEfi {
                             id: efiPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
                     ScrollPage {
                         PageBackup {
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
@@ -335,7 +379,7 @@ ApplicationWindow {
                         PageClone {
                             id: clonePage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onStart: confirm.ask(qsTr("Cloning"), () => backend.cloneDrive(clonePage.sourcePath, clonePage.targetPath, clonePage.verify),
                                                  clonePage.target)
@@ -344,7 +388,7 @@ ApplicationWindow {
                     ScrollPage {
                         PageImages {
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
@@ -352,7 +396,7 @@ ApplicationWindow {
                         PageRepair {
                             id: repairPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                             onRepair: backend.repairDrive()
                         }
@@ -361,14 +405,29 @@ ApplicationWindow {
                         PagePassword {
                             id: passwordPage
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }
                     ScrollPage {
                         PageHackintosh {
                             anchors.fill: parent
-                            anchors.margins: 28
+                            anchors.margins: win.gutter
+                            anchors.topMargin: 10
+                        }
+                    }
+                    ScrollPage {
+                        PageAssistant {
+                            id: assistantPage
+                            anchors.fill: parent
+                            anchors.margins: win.gutter
+                            anchors.topMargin: 10
+                        }
+                    }
+                    ScrollPage {
+                        PageHardware {
+                            anchors.fill: parent
+                            anchors.margins: win.gutter
                             anchors.topMargin: 10
                         }
                     }

@@ -8,7 +8,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: page
     spacing: 14
-    readonly property bool typing: bootArgsField.activeFocus
+    readonly property bool typing: bootArgsField.activeFocus || restoreDialog.opened
     readonly property bool open: efi.efi !== ""
 
     PanelCard {
@@ -56,6 +56,7 @@ ColumnLayout {
                 }
                 AppIcon {
                     name: "chip"
+                    objectName: "efiPartitionIcon"
                     color: partRow.modelData.mountpoint ? theme.accent : (theme.colors.muted || theme.foreground)
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
@@ -104,8 +105,9 @@ ColumnLayout {
                 }
             }
         }
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
+            columns: page.width < 730 ? 1 : 3
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Opens the OpenCore EFI on the internal disk automatically — to add a kext (e.g. the AMD iGPU driver).")
@@ -128,6 +130,81 @@ ColumnLayout {
         }
     }
 
+    PanelCard {
+        Layout.fillWidth: true
+        visible: page.open
+        title: qsTr("Full EFI backup")
+        subtitle: efi.efi
+        GridLayout {
+            Layout.fillWidth: true
+            enabled: !backend.busy
+            columns: page.width < 560 ? 1 : 2
+            QuietButton {
+                text: qsTr("Back up EFI…")
+                iconName: "backup"
+                onClicked: efi.chooseSnapshot(false)
+            }
+            QuietButton {
+                text: qsTr("Restore EFI…")
+                iconName: "folder"
+                onClicked: efi.chooseSnapshot(true)
+            }
+        }
+    }
+
+    Connections {
+        target: efi
+        function onConfirmRestore(backup, destination) {
+            restoreDialog.backup = backup
+            restoreDialog.destination = destination
+            restoreDialog.open()
+        }
+    }
+    Popup {
+        id: restoreDialog
+        property string backup
+        property string destination
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(500, parent.width - 40)
+        modal: true
+        focus: true
+        padding: 22
+        background: Rectangle {
+            color: theme.background
+            radius: theme.radius
+            border.color: theme.accent
+        }
+        ColumnLayout {
+            width: restoreDialog.availableWidth
+            spacing: 16
+            Label {
+                text: qsTr("Restore the entire EFI?")
+                font.bold: true
+                font.pixelSize: 18
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: qsTr("Backup: %1\nDestination: %2\n\nUse only a trusted backup for this computer. The current EFI will be kept alongside it.").arg(restoreDialog.backup).arg(restoreDialog.destination)
+            }
+            RowLayout {
+                Item { Layout.fillWidth: true }
+                QuietButton { text: qsTr("Cancel"); onClicked: restoreDialog.close() }
+                AccentButton {
+                    text: qsTr("Restore EFI")
+                    danger: true
+                    enabled: !backend.busy
+                    onClicked: {
+                        restoreDialog.close()
+                        efi.confirmSnapshot(restoreDialog.backup, restoreDialog.destination)
+                    }
+                }
+            }
+        }
+    }
+
     // What the last change did, in a band that stays until the next one.
     Rectangle {
         Layout.fillWidth: true
@@ -146,16 +223,18 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
+    GridLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: page.open
-        spacing: 14
+        columns: page.width < 850 ? 1 : 2
+        columnSpacing: 14
+        rowSpacing: 14
 
         PanelCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredWidth: 3
+            Layout.preferredWidth: 500
             title: qsTr("Kexts, in load order")
             subtitle: efi.efi
 
@@ -187,7 +266,7 @@ ColumnLayout {
                             text: (kextRow.index + 1) + "."
                             color: theme.colors.muted || theme.foreground
                             font.pixelSize: 12
-                            Layout.preferredWidth: 26
+                            Layout.preferredWidth: Math.max(26, implicitWidth)
                         }
                         Label {
                             Layout.fillWidth: true
@@ -246,14 +325,14 @@ ColumnLayout {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredWidth: 2
+            Layout.preferredWidth: 370
             spacing: 14
 
             PanelCard {
                 Layout.fillWidth: true
                 title: qsTr("Boot")
                 subtitle: efi.product ? qsTr("SMBIOS: %1").arg(efi.product) : ""
-                Label { text: qsTr("Boot arguments (boot-args)") }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("Boot arguments (boot-args)") }
                 RowLayout {
                     Layout.fillWidth: true
                     TextField {

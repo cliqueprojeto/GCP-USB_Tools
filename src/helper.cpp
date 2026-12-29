@@ -167,9 +167,10 @@ QString partition(const QString &device, const QString &script) {
         return QStringLiteral("sfdisk could not be started");
     sfdisk.write(script.toUtf8());
     sfdisk.closeWriteChannel();
-    sfdisk.waitForFinished(-1);
-    if (sfdisk.exitCode() != 0)
-        return QString::fromLocal8Bit(sfdisk.readAll()).trimmed();
+    if (!sfdisk.waitForFinished(-1) || sfdisk.exitStatus() != QProcess::NormalExit || sfdisk.exitCode() != 0) {
+        const auto error = QString::fromLocal8Bit(sfdisk.readAll()).trimmed();
+        return error.isEmpty() ? QStringLiteral("sfdisk failed") : error;
+    }
     tool("partprobe", {device});
     settle();
     // The partition nodes appear a moment after the table is read.
@@ -425,6 +426,11 @@ int format(const QMap<QString, QString> &opts) {
     QVariantMap drive;
     if (const QString problem = checkTarget(device, opts.contains("allow-internal"), &drive); !problem.isEmpty())
         return fail(problem);
+    if (table != "gpt" && table != "mbr")
+        return fail(QStringLiteral("Unknown partition scheme"));
+    for (const auto *required : {"sfdisk", "wipefs"})
+        if (!have(required))
+            return fail(QStringLiteral("%1 is required before formatting").arg(required));
     const QString needed = filesystemTool(fs);
     if (needed.isEmpty() || !have(needed))
         return fail(QStringLiteral("%1 is needed for this file system").arg(needed.isEmpty() ? fs : needed));

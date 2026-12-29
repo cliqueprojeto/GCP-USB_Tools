@@ -1,3 +1,4 @@
+import "Catalog.js" as Catalog
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -16,6 +17,134 @@ ColumnLayout {
     readonly property bool canStart: hasImage && backend.drives.length > 0 && !backend.busy && image.kind !== "dmg" && image.kind !== "unknown"
 
     DrivePicker { Layout.fillWidth: true }
+
+    PanelCard {
+        id: catalog
+        Layout.fillWidth: true
+        visible: typeof backend.localInstallers === "function"
+        title: qsTr("Bootable USB")
+        property var entries: Catalog.items("Linux")
+        property var releases: ({})
+        property var pending: ({})
+        readonly property var selected: entries[systems.currentIndex] || entries[0]
+        readonly property bool nativeMac: Qt.platform.os === "osx" || Qt.platform.os === "macos"
+        readonly property bool webOnly: family.currentText === "macOS" && !nativeMac
+        readonly property string version: Catalog.version(selected, releases[selected.source])
+        function lookup(force) {
+            const key = selected.source
+            if (!key || pending[key] || (!force && releases[key])) return
+            const request = new XMLHttpRequest()
+            pending = Object.assign({}, pending, { [key]: request })
+            request.onreadystatechange = function() {
+                if (request.readyState !== XMLHttpRequest.DONE || pending[key] !== request) return
+                let data = null
+                try {
+                    if (request.status === 200 && request.responseText.length < 2000000)
+                        data = JSON.parse(request.responseText)
+                } catch (e) {}
+                if (key === "macos" && data && family.currentText === "macOS") {
+                    const cycle = selected.cycle
+                    entries = Catalog.macItems(data)
+                    systems.currentIndex = Math.max(0, entries.findIndex(i => i.cycle === cycle))
+                }
+                releases = Object.assign({}, releases, { [key]: data })
+                pending = Object.assign({}, pending, { [key]: null })
+            }
+            request.open("GET", Catalog.endpoint(key))
+            request.send()
+            deadline.restart()
+        }
+        Timer {
+            id: deadline
+            interval: 12000
+            onTriggered: {
+                const tasks = catalog.pending
+                catalog.pending = ({})
+                for (const key in tasks) if (tasks[key]) tasks[key].abort()
+            }
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: page.width < 680 ? 2 : 3
+            enabled: !backend.busy
+            ComboBox {
+                id: family
+                objectName: "osFamily"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 135
+                model: ["Linux", "Windows", "macOS"]
+                onActivated: {
+                    backend.selectInstaller("Linux", "")
+                    catalog.entries = currentText === "macOS" ? Catalog.macItems(catalog.releases.macos) : Catalog.items(currentText)
+                    systems.currentIndex = 0
+                    versions.reload()
+                    catalog.lookup(false)
+                }
+            }
+            ComboBox {
+                id: systems
+                objectName: "osDistribution"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 260
+                textRole: "name"
+                model: catalog.entries
+                onPressedChanged: if (pressed) catalog.lookup(false)
+                onActivated: {
+                    backend.selectInstaller("Linux", "")
+                    versions.currentIndex = -1
+                    catalog.lookup(false)
+                }
+            }
+            RowLayout {
+                Layout.columnSpan: parent.columns === 2 ? 2 : 1
+                QuietButton {
+                    iconName: "refresh"
+                    Accessible.name: qsTr("Refresh")
+                    onClicked: { versions.reload(); catalog.lookup(true) }
+                }
+                QuietButton {
+                    text: qsTr("Official site")
+                    iconName: "write"
+                    onClicked: Qt.openUrlExternally(catalog.selected.url)
+                }
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: theme.accent
+            text: catalog.pending[catalog.selected.source] ? qsTr("Checking versions…")
+                : catalog.version ? catalog.selected.name + "  ·  " + catalog.version
+                : qsTr("Check available versions on the official site.")
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: theme.colors.muted || theme.foreground
+            text: catalog.webOnly ? qsTr("Create the macOS installer on a Mac.")
+                : family.currentText === "macOS" ? qsTr("Full installers in Applications · 32 GB or larger")
+                : qsTr("Local images in Downloads")
+        }
+        ComboBox {
+            id: versions
+            objectName: "localInstaller"
+            Layout.fillWidth: true
+            visible: !catalog.webOnly
+            enabled: !backend.busy && count > 0
+            textRole: "name"
+            valueRole: "path"
+            displayText: count === 0 ? qsTr("No local installer found")
+                : currentIndex < 0 || currentValue !== page.image.path ? qsTr("Choose a local installer") : currentText
+            function reload() {
+                if (typeof backend.localInstallers === "function") {
+                    model = catalog.webOnly ? [] : backend.localInstallers(family.currentText)
+                    currentIndex = model.findIndex(entry => entry.path === page.image.path)
+                }
+            }
+            Component.onCompleted: reload()
+            onActivated: index => backend.selectInstaller(family.currentText, model[index].path)
+        }
+    }
 
     PanelCard {
         Layout.fillWidth: true
@@ -107,7 +236,7 @@ ColumnLayout {
         }
         RowLayout {
             Layout.fillWidth: true
-            visible: !backend.windowsMode
+            visible: !backend.windowsMode && page.image.kind !== "apple"
             CheckBox {
                 id: verifyBox
                 objectName: "verifyBox"
@@ -205,7 +334,7 @@ ColumnLayout {
 
     PanelCard {
         Layout.fillWidth: true
-        visible: page.hasImage
+        visible: page.hasImage && page.image.kind !== "apple"
         title: qsTr("Checksum")
         subtitle: qsTr("Compare it with the SHA-256 published by whoever made the image, to be sure it was not damaged or altered.")
         RowLayout {
@@ -275,6 +404,7 @@ ColumnLayout {
     }
 
     function describe() {
+        if (image.kind === "apple") return "Apple · createinstallmedia"
         const parts = [backend.formatSize(image.size)]
         if (image.compression)
             parts.push(qsTr("compressed (%1)").arg(image.compression))

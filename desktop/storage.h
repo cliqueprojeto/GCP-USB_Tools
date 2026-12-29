@@ -18,6 +18,7 @@ struct Result {
     QString error;
 };
 using Command = std::function<Result(const QString &, const QStringList &)>;
+Result executeTimed(const QString &program, const QStringList &arguments, int timeoutMs);
 Result execute(const QString &program, const QStringList &arguments);
 QList<Disk> externalDisks(QString &error, const Command &run = execute);
 QString eject(const Disk &disk, const Command &run = execute);

@@ -1,3 +1,4 @@
+#include "efisnapshot.h"
 #include "operations.h"
 #include "opencore.h"
 #include "plist.h"
@@ -81,6 +82,32 @@ private slots:
         QCOMPARE(output.data(), input.data() + QByteArray(4096, '\0'));
         QCOMPARE(log.data(), QByteArray("4096,4096\n"));
     }
+    void validateNativeActions() {
+        Disk disk{"disk7", "USB", 8192, {}, "uid7"};
+        const QList<Disk> inv{disk};
+        // repair needs only a present external disk.
+        QVERIFY(validate(Job{"repair", disk, {}, {}, {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"repair", disk, {}, {}, {}}, {}).isEmpty());
+        // scan needs an absolute report path.
+        QVERIFY(validate(Job{"scan", disk, {}, "/tmp/scan.txt", {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"scan", disk, {}, "scan.txt", {}}, inv).isEmpty());
+        // mac-usb needs an existing EFI directory.
+        QTemporaryDir efiDir;
+        QVERIFY(efiDir.isValid());
+        QVERIFY(validate(Job{"mac-usb", disk, {}, efiDir.path(), {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"mac-usb", disk, {}, efiDir.filePath("missing"), {}}, inv).isEmpty());
+        // windows-usb needs a readable .iso that fits the disk.
+        QFile iso(efiDir.filePath("win.iso"));
+        QVERIFY(iso.open(QIODevice::WriteOnly) && iso.write(QByteArray(4096, 'x')) == 4096);
+        iso.close();
+        QVERIFY(validate(Job{"windows-usb", disk, {}, iso.fileName(), {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"windows-usb", disk, {}, efiDir.filePath("none.iso"), {}}, inv).isEmpty());
+        QVERIFY(!validate(Job{"windows-usb", disk, {}, efiDir.filePath("win.img"), {}}, inv).isEmpty());
+        // efi-system is allowed with no external match (mount-only on the boot disk).
+        QVERIFY(validate(Job{"efi-system", {}, {}, {}, {}}, {}).isEmpty());
+        // Unknown actions are still rejected.
+        QVERIFY(!validate(Job{"bogus", disk, {}, {}, {}}, inv).isEmpty());
+    }
     void efi() {
         QTemporaryDir temp;
         const auto root = temp.filePath("EFI");
@@ -94,6 +121,18 @@ private slots:
         QCOMPARE(OpenCore::bootArgs(root), "-v");
         QVERIFY(OpenCore::restoreBackup(root, OpenCore::backups(root).first(), &error));
         QVERIFY(OpenCore::bootArgs(root).isEmpty());
+        QFile loader(root + "/OC/OpenCore.efi");
+        QVERIFY(loader.open(QIODevice::WriteOnly));
+        loader.write("test");
+        loader.close();
+        QTemporaryDir dest;
+        const auto saved = EfiSnapshot::save(root, dest.path());
+        QVERIFY2(saved.error.isEmpty(), qPrintable(saved.error));
+        QVERIFY(OpenCore::setBootArgs(root, "-v", &error));
+        const auto restored = EfiSnapshot::restore(saved.path, root);
+        QVERIFY2(restored.error.isEmpty(), qPrintable(restored.error));
+        QVERIFY(OpenCore::bootArgs(root).isEmpty());
+        QCOMPARE(OpenCore::bootArgs(restored.path), "-v");
     }
 };
 QTEST_GUILESS_MAIN(OperationsTests)

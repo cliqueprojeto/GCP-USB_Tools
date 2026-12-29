@@ -5,15 +5,26 @@
 
 namespace DesktopStorage {
 Result execute(const QString &program, const QStringList &arguments) {
+    return executeTimed(program, arguments, 30000);
+}
+
+Result executeTimed(const QString &program, const QStringList &arguments, int timeoutMs) {
     QProcess process;
     process.setStandardInputFile(QProcess::nullDevice());
     process.start(program, arguments);
     if (!process.waitForStarted())
         return {{}, process.errorString()};
-    if (!process.waitForFinished(120000)) {
+    // execute() runs only quick, read-only queries (diskutil/hdiutil, Get-Disk).
+    // The startup disk scan runs through here on a worker that keeps the app
+    // alive until it returns, so this bound must stay well under the time a user
+    // (or the CI smoke test) waits for the window to close: a cold PowerShell
+    // that stalls must never freeze the quit. The refresh button retries.
+    if (!process.waitForFinished(timeoutMs)) {
         process.kill();
-        process.waitForFinished();
-        return {{}, QStringLiteral("A operação excedeu o tempo limite.")};
+        process.waitForFinished(3000);
+        const auto operation = program == "/usr/sbin/diskutil"
+            ? "diskutil " + arguments.join(' ') : program;
+        return {{}, QStringLiteral("Tempo esgotado em %1 (%2 s).").arg(operation).arg(timeoutMs / 1000)};
     }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
         const QString message = QString::fromUtf8(process.readAllStandardError()).trimmed();
