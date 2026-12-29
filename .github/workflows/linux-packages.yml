@@ -57,3 +57,20 @@ jobs:
             dist/*.deb
             dist/*.rpm
             dist/SHA256SUMS-linux-packages
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/packaging/linux-1.3.1'
+    needs: packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+      - name: Publicar apenas os instaladores validados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS-linux-packages
+          gh release upload v1.3.1 --repo "$GITHUB_REPOSITORY" gcp-usb-tools_1.3.1-1_amd64.deb gcp-usb-tools-1.3.1-1.x86_64.rpm SHA256SUMS-linux-packages
+          cat SHA256SUMS-linux-packages
