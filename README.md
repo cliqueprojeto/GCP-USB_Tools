@@ -64,7 +64,18 @@ O instalador Windows ainda não tem assinatura comercial. O sistema solicita aut
 
 ### Linux
 
-> Requisitos: um Linux recente com **Qt 6.8 com Qt Quick e SVG**, **udisks2** e **polkit** (presentes na maioria das distribuições).
+Para **Linux x86_64 com Qt 6.8 ou superior**, baixe o pacote da sua distribuição e execute o comando na pasta do download.
+
+| Sistema | Instalação |
+|---|---|
+| [Debian 13 · DEB](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/gcp-usb-tools_1.3.1-1_amd64.deb) | `sudo apt install ./gcp-usb-tools_1.3.1-1_amd64.deb` |
+| [Fedora · RPM](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/gcp-usb-tools-1.3.1-1.x86_64.rpm) | `sudo dnf install ./gcp-usb-tools-1.3.1-1.x86_64.rpm` |
+
+Os pacotes não têm assinatura digital. Confira a integridade com [SHA256SUMS-linux-packages](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/SHA256SUMS-linux-packages). Para atualizar uma instalação DEB ou RPM, baixe o novo pacote e repita o comando com o novo nome de arquivo. O atualizador integrado do Linux instala o arquivo tar.gz na conta do usuário. Evite misturar os dois métodos.
+
+Para remover o pacote, use `sudo apt remove gcp-usb-tools` ou `sudo dnf remove gcp-usb-tools`.
+
+#### Instalação por usuário com Qt 6.8+, Qt Quick, SVG, udisks2 e polkit
 
 1. Baixe a [versão 1.3.1 para Linux x86_64](https://github.com/cliqueprojeto/GCP-USB_Tools/releases/download/v1.3.1/gcp-usb-tools-1.3.1-linux-x86_64.tar.gz).
 2. Extraia e rode o instalador:
