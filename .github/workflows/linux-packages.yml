@@ -1,0 +1,59 @@
+name: Instaladores DEB e RPM
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Versão publicada
+        required: true
+        default: v1.3.1
+  push:
+    branches: [packaging/linux-1.3.1]
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || 'v1.3.1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Obter o pacote oficial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" -D dist -p "gcp-usb-tools-${TAG#v}-linux-x86_64.tar.gz*"
+      - name: Construir e comparar os pacotes
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo debian:trixie-slim bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends rpm rpm2cpio cpio binutils desktop-file-utils xz-utils
+            bin/package-linux dist/*.tar.gz'
+      - name: Testar a instalação, a interface e a remoção no Fedora
+        run: |
+          docker run --rm -v "$PWD/dist:/pkgs:ro" fedora:latest bash -ec '
+            cat /etc/fedora-release
+            dnf -y --setopt=install_weak_deps=False install /pkgs/*.rpm
+            gcp-usb-tools --version
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT=/tmp/window.png timeout 30 gcp-usb-tools
+            test -s /tmp/window.png
+            dnf -y remove gcp-usb-tools
+            test ! -e /usr/bin/gcp-usb-tools'
+      - name: Testar a instalação, a interface e a remoção no Debian
+        run: |
+          docker run --rm -v "$PWD/dist:/pkgs:ro" -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends /pkgs/*.deb
+            gcp-usb-tools --version
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT=/tmp/window.png timeout 30 gcp-usb-tools
+            test -s /tmp/window.png
+            apt-get purge -y gcp-usb-tools
+            test ! -e /usr/bin/gcp-usb-tools'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS-linux-packages
